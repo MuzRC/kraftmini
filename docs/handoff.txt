@@ -1,0 +1,72 @@
+========================================================================
+KRAFTMINI - DOKUMEN HANDOFF & STATUS PEMBANGUNAN
+========================================================================
+Nama Projek  : KraftMini
+ID Pakej     : com.muz.kraftmini
+Repo GitHub  : MuzRC/kraftmini
+Sasaran OS   : Android 8.0+ (minSdk 26, targetSdk 34) - khas tablet China lama
+ABI Sasaran  : armeabi-v7a (32-bit) + arm64-v8a (64-bit)
+Enjin Teras  : C++17 (Android NDK 26.3.11579264 + CMake 3.22.1)
+Grafik       : OpenGL ES 2.0 (0x00020000, depth 16-bit untuk GPU Mali-400/450)
+Lapisan UI   : Kotlin nipis + Android XML View klasik (ringan & jimat RAM)
+========================================================================
+
+[STATUS FASA SEMASA]
+- Fasa 1 / 10 : SIAP DIJANA (Menunggu ujian binaan GitHub Actions & pasang di tablet)
+  Fokus Fasa 1:
+  1. Tapak Gradle + CMake dual-ABI + GitHub Actions CI/CD auto-sign & publish Releases.
+  2. Teras enjin C++17 & OpenGL ES 2.0: langit biru siang + kiub voxel 3D berputar
+     (depth test + backface culling) + diagnostik FPS, GPU & ABI pada skrin.
+  3. Sistem kemas kini manual ke MuzRC/kraftmini Releases:
+     - Semakan versi JSON ringan tanpa pustaka luar (HttpURLConnection).
+     - Muat turun latar belakang melalui Foreground Service + Partial WakeLock
+       (tahan skrin padam pada Android 8).
+     - Auto-pasang melalui FileProvider + semakan REQUEST_INSTALL_PACKAGES,
+       menjeda thread OpenGL ES 2.0 dahulu sebelum buka pemasang agar tidak beku.
+
+[STRUKTUR FAIL FASA 1]
+.github/workflows/build-apk.yml
+.gitignore
+build.gradle.kts
+gradle.properties
+settings.gradle.kts
+docs/handoff.txt
+app/build.gradle.kts
+app/proguard-rules.pro
+app/src/main/AndroidManifest.xml
+app/src/main/res/xml/file_paths.xml
+app/src/main/res/values/strings.xml
+app/src/main/res/values/styles.xml
+app/src/main/res/drawable/bg_hud_panel.xml
+app/src/main/res/drawable/bg_hud_button.xml
+app/src/main/res/drawable/bg_hud_button_secondary.xml
+app/src/main/res/layout/activity_main.xml
+app/src/main/res/mipmap-{mdpi,hdpi,xhdpi,xxhdpi}/ic_launcher.png
+app/src/main/java/com/muz/kraftmini/MainActivity.kt
+app/src/main/java/com/muz/kraftmini/NativeBridge.kt
+app/src/main/java/com/muz/kraftmini/VoxelSurfaceView.kt
+app/src/main/java/com/muz/kraftmini/updater/UpdateModels.kt
+app/src/main/java/com/muz/kraftmini/updater/UpdateBus.kt
+app/src/main/java/com/muz/kraftmini/updater/UpdateChecker.kt
+app/src/main/java/com/muz/kraftmini/updater/UpdateDownloadService.kt
+app/src/main/java/com/muz/kraftmini/updater/ApkInstaller.kt
+app/src/main/cpp/CMakeLists.txt
+app/src/main/cpp/core/AndroidLog.h
+app/src/main/cpp/core/Engine.h
+app/src/main/cpp/core/Engine.cpp
+app/src/main/cpp/render/GlRenderer.h
+app/src/main/cpp/render/GlRenderer.cpp
+app/src/main/cpp/jni/NativeEntry.cpp
+
+[SEMAKAN SEBELUM KE FASA 2]
+1. Pastikan GitHub Actions berjaya bina dan terbit KraftMini-v0.1.x.apk di Releases.
+2. Pasang APK di tablet Android 8 dan catat:
+   - Nilai FPS (sasaran 30-60 FPS)
+   - Teks GPU & ABI yang dipaparkan di penjuru kiri atas
+   - Kiub voxel 3D berpusing lancar dengan warna rumput/tanah tanpa kelipan
+   - Butang "Kemas Kini" bertindak balas tanpa ralat / crash
+
+[PELAN FASA SETERUSNYA (FASA 2 / 10)]
+- Kamera orang pertama 3D (yaw/pitch) + kawalan sentuh D-Pad mesra budak & seret pandang.
+- Pemuat atlas tekstur PNG tunggal (16x16 per muka blok, GL_NEAREST tajam) daripada assets/.
+- Tambah blok ujian bertekstur sebenar (rumput, tanah, batu, kayu, kaca) tanpa ubah tapak updater.

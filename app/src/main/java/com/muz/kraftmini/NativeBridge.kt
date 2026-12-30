@@ -1,0 +1,17 @@
+package com.muz.kraftmini
+
+object NativeBridge {
+    init {
+        System.loadLibrary("kraftmini")
+    }
+
+    external fun nativeInit()
+    external fun nativeOnSurfaceCreated()
+    external fun nativeOnSurfaceChanged(width: Int, height: Int)
+    external fun nativeOnDrawFrame()
+    external fun nativeOnPause()
+    external fun nativeOnResume()
+    external fun nativeOnDestroy()
+    external fun nativeGetGpuInfo(): String
+    external fun nativeGetFps(): Float
+}
