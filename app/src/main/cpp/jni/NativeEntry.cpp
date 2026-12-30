@@ -116,6 +116,39 @@ Java_com_muz_kraftmini_NativeBridge_nativeSetRenderDistance(JNIEnv*, jobject, ji
     }
 }
 
+JNIEXPORT jboolean JNICALL
+Java_com_muz_kraftmini_NativeBridge_nativeToggleFlyMode(JNIEnv*, jobject) {
+    auto eng = getEngine();
+    return eng && eng->toggleFlyMode() ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_muz_kraftmini_NativeBridge_nativeIsFlying(JNIEnv*, jobject) {
+    auto eng = getEngine();
+    return eng && eng->isFlying() ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL
+Java_com_muz_kraftmini_NativeBridge_nativeSetSelectedBlock(JNIEnv*, jobject, jint blockId) {
+    if (auto eng = getEngine()) {
+        eng->setSelectedBlock(blockId);
+    }
+}
+
+JNIEXPORT void JNICALL
+Java_com_muz_kraftmini_NativeBridge_nativeBreakTargetBlock(JNIEnv*, jobject) {
+    if (auto eng = getEngine()) {
+        eng->requestBreakBlock();
+    }
+}
+
+JNIEXPORT void JNICALL
+Java_com_muz_kraftmini_NativeBridge_nativePlaceTargetBlock(JNIEnv*, jobject) {
+    if (auto eng = getEngine()) {
+        eng->requestPlaceBlock();
+    }
+}
+
 JNIEXPORT jstring JNICALL
 Java_com_muz_kraftmini_NativeBridge_nativeGetGpuInfo(JNIEnv* env, jobject) {
     std::string info = "Tidak diketahui";

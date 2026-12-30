@@ -11,17 +11,18 @@ Engine::Engine()
       world_(std::make_unique<World>(20260401u)) {
     world_->setRenderDistance(4);
     world_->primeSpawnArea(0, 0);
-    resetCameraToSpawn();
-    KM_LOGI("KraftMini Engine created (Phase 4 Infinite World + Worker Thread)");
+    resetPlayerToSpawn();
+    KM_LOGI("KraftMini Engine created (Phase 5 AABB Physics + DDA Raycast)");
 }
 
 Engine::~Engine() {
     KM_LOGI("KraftMini Engine destroyed");
 }
 
-void Engine::resetCameraToSpawn() {
-    const int groundY = world_ ? world_->surfaceHeightAt(2, 16) : 31;
-    camera_.setPosition(2.5f, static_cast<float>(groundY + 7), 16.5f, 0.0f, -0.25f);
+void Engine::resetPlayerToSpawn() {
+    player_.setFlying(desiredFlying_.load());
+    player_.resetToSpawn(*world_);
+    camera_.setPosition(player_.eyeX(), player_.eyeY(), player_.eyeZ(), 0.0f, -0.10f);
 }
 
 void Engine::applyRenderDistanceLocked(int rd) {
@@ -46,11 +47,10 @@ void Engine::onSurfaceCreated() {
 
     applyRenderDistanceLocked(activeRenderDistance_.load());
 
-    // Muat naik segera 9 chunk terdekat supaya skrin terus terisi selepas konteks EGL sedia
     world_->markAllChunksDirty();
     world_->rebuildImmediateBudget(
-        camera_.x(),
-        camera_.z(),
+        player_.x(),
+        player_.z(),
         9,
         [this](const ChunkMeshData& mesh) {
             renderer_->uploadChunkMesh(mesh);
@@ -95,16 +95,80 @@ void Engine::setRenderDistance(int radiusChunks) {
     renderDistanceDirty_ = true;
 }
 
+bool Engine::toggleFlyMode() {
+    const bool next = !desiredFlying_.load();
+    desiredFlying_.store(next);
+    return next;
+}
+
+void Engine::setSelectedBlock(int blockId) {
+    if (blockId > BLK_AIR && blockId < BLK_COUNT && blockId != BLK_BEDROCK) {
+        selectedBlockId_.store(blockId);
+    }
+}
+
+void Engine::requestBreakBlock() {
+    std::lock_guard<std::mutex> lock(inputMutex_);
+    if (pendingBreakCount_ < 4) {
+        pendingBreakCount_++;
+    }
+}
+
+void Engine::requestPlaceBlock() {
+    std::lock_guard<std::mutex> lock(inputMutex_);
+    if (pendingPlaceCount_ < 4) {
+        pendingPlaceCount_++;
+    }
+}
+
+bool Engine::handleBlockBreak(const RaycastHit& hit) {
+    if (!hit.hit) return false;
+    // Lindungi bedrock di dasar dunia supaya pemain tidak jatuh ke ruang kosong
+    if (hit.by <= 0 || hit.blockId == BLK_BEDROCK) {
+        return false;
+    }
+    world_->setBlockWorld(hit.bx, hit.by, hit.bz, BLK_AIR);
+    return true;
+}
+
+bool Engine::handleBlockPlace(const RaycastHit& hit, uint8_t blockId) {
+    if (!hit.hit) return false;
+    if (hit.nx == 0 && hit.ny == 0 && hit.nz == 0) return false;
+
+    const int tx = hit.bx + hit.nx;
+    const int ty = hit.by + hit.ny;
+    const int tz = hit.bz + hit.nz;
+    if (ty <= 0 || ty >= kChunkSizeY - 1) {
+        return false;
+    }
+
+    const uint8_t existing = world_->getBlockWorld(tx, ty, tz);
+    if (existing != BLK_AIR && existing != BLK_WATER) {
+        return false;
+    }
+
+    // Halang meletak blok pepejal tepat dalam kotak badan pemain
+    if (BlockRegistry::isSolid(blockId) && player_.intersectsBlock(tx, ty, tz)) {
+        return false;
+    }
+
+    world_->setBlockWorld(tx, ty, tz, blockId);
+    return true;
+}
+
 void Engine::onDrawFrame() {
     const auto now = std::chrono::steady_clock::now();
     float dt = 0.016f;
     if (hasLastFrame_) {
         dt = std::chrono::duration<float>(now - lastFrameTime_).count();
         if (dt < 0.0f) dt = 0.0f;
-        if (dt > 0.1f) dt = 0.1f;
+        if (dt > 0.08f) dt = 0.08f;
     }
     lastFrameTime_ = now;
     hasLastFrame_ = true;
+
+    int breakReqs = 0;
+    int placeReqs = 0;
 
     if (!paused_) {
         float fwd = 0.0f, str = 0.0f, vert = 0.0f;
@@ -126,27 +190,81 @@ void Engine::onDrawFrame() {
             rdChanged = renderDistanceDirty_;
             newRd = pendingRenderDistance_;
             renderDistanceDirty_ = false;
+            breakReqs = pendingBreakCount_;
+            placeReqs = pendingPlaceCount_;
+            pendingBreakCount_ = 0;
+            pendingPlaceCount_ = 0;
         }
 
         if (rdChanged) {
             applyRenderDistanceLocked(newRd);
         }
         if (doReset) {
-            resetCameraToSpawn();
+            resetPlayerToSpawn();
         }
         if (dYaw != 0.0f || dPitch != 0.0f) {
             camera_.addLookDelta(dYaw, dPitch);
         }
-        if (fwd != 0.0f || str != 0.0f || vert != 0.0f) {
-            constexpr float kFlySpeed = 11.5f;
-            camera_.moveLocal(fwd, str, vert, kFlySpeed, dt);
+
+        const bool wantFly = desiredFlying_.load();
+        if (player_.isFlying() != wantFly) {
+            player_.setFlying(wantFly);
+        }
+
+        player_.update(*world_, camera_.yaw(), fwd, str, vert, dt);
+        camera_.setEyePosition(player_.eyeX(), player_.eyeY(), player_.eyeZ());
+    }
+
+    // Raycast DDA daripada mata kamera untuk kesan blok disasar tanda +
+    float lookX = 0.0f, lookY = 0.0f, lookZ = -1.0f;
+    camera_.getLookVector(lookX, lookY, lookZ);
+    RaycastHit hit = Raycast::cast(
+        *world_,
+        camera_.x(), camera_.y(), camera_.z(),
+        lookX, lookY, lookZ,
+        5.5f
+    );
+
+    bool worldEdited = false;
+    if (breakReqs > 0) {
+        if (handleBlockBreak(hit)) {
+            worldEdited = true;
+            hit = Raycast::cast(
+                *world_,
+                camera_.x(), camera_.y(), camera_.z(),
+                lookX, lookY, lookZ,
+                5.5f
+            );
+        }
+    }
+    if (placeReqs > 0) {
+        const uint8_t chosen = static_cast<uint8_t>(selectedBlockId_.load());
+        if (handleBlockPlace(hit, chosen)) {
+            worldEdited = true;
+            hit = Raycast::cast(
+                *world_,
+                camera_.x(), camera_.y(), camera_.z(),
+                lookX, lookY, lookZ,
+                5.5f
+            );
         }
     }
 
-    // Penstriman chunk dinamik + buang chunk jauh + bina mesh ikut bajet bingkai
+    // Jika blok baru diubah, bina semula mesh chunk terjejas (+ jiran sempadan) serta-merta
+    if (worldEdited) {
+        world_->rebuildImmediateBudget(
+            player_.x(),
+            player_.z(),
+            5,
+            [this](const ChunkMeshData& mesh) {
+                renderer_->uploadChunkMesh(mesh);
+            }
+        );
+    }
+
     world_->updateStreaming(
-        camera_.x(),
-        camera_.z(),
+        player_.x(),
+        player_.z(),
         [this](const ChunkMeshData& mesh) {
             renderer_->uploadChunkMesh(mesh);
         },
@@ -155,9 +273,17 @@ void Engine::onDrawFrame() {
         }
     );
 
+    TargetSelection sel{};
+    if (hit.hit) {
+        sel.active = true;
+        sel.bx = hit.bx;
+        sel.by = hit.by;
+        sel.bz = hit.bz;
+    }
+
     float vp[16];
     camera_.buildViewProjMatrix(vp);
-    renderer_->render(vp, camera_.x(), camera_.y(), camera_.z());
+    renderer_->render(vp, camera_.x(), camera_.y(), camera_.z(), sel);
 
     fpsAccumSec_ += dt;
     fpsFrames_++;
@@ -166,23 +292,28 @@ void Engine::onDrawFrame() {
         fpsAccumSec_ = 0.0f;
         fpsFrames_ = 0;
 
-        char posBuf[64];
+        const char* modeLabel = player_.isFlying()
+            ? "Terbang"
+            : (player_.isInWater() ? "Berenang" : "Jalan");
+
+        char posBuf[80];
         std::snprintf(
-            posBuf, sizeof(posBuf), "XYZ: %.1f, %.1f, %.1f",
-            camera_.x(), camera_.y(), camera_.z()
+            posBuf, sizeof(posBuf), "XYZ: %.1f, %.1f, %.1f (%s)",
+            player_.x(), player_.y(), player_.z(), modeLabel
         );
 
         const RenderStats rs = renderer_->lastStats();
         const float ramMb = static_cast<float>(world_->chunkMemoryKB()) / 1024.0f;
-        char statsBuf[128];
+        const char* targetName = hit.hit ? BlockRegistry::get(hit.blockId).name : "-";
+        char statsBuf[144];
         std::snprintf(
             statsBuf, sizeof(statsBuf),
-            "Chunk: %d (Lukis: %d | Jana: %d) | RD: %d | RAM: %.1f MB",
+            "Chunk: %d (Lukis: %d) | RD: %d | RAM: %.1f MB | Sasar: %s",
             world_->activeChunkCount(),
             rs.drawnChunks,
-            world_->pendingGenCount(),
             activeRenderDistance_.load(),
-            ramMb
+            ramMb,
+            targetName
         );
 
         std::lock_guard<std::mutex> lock(statsMutex_);

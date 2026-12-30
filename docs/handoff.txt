@@ -21,38 +21,44 @@ Lapisan UI   : Kotlin nipis + Android XML View klasik (ringan & jimat RAM)
 - [SELESAI] Fasa 3 / 10 : Sistem Chunk modular 16x128x16 (32 KB/chunk), BlockRegistry,
                           mampatan bucu 8-bait, shared quad IBO selamat Mali-400,
                           frustum culling 6-satah & hamparan 5x5 chunk.
-- [SEMASA ] Fasa 4 / 10 : SIAP DIJANA (Menunggu push & ujian APK v0.4.x di tablet)
-  Perubahan Utama Fasa 4:
-  1. Penjana Dunia Tanpa Had (world/WorldGen.h/.cpp):
-     - Noise 2D fBm + 3D gua terbina terus dalam C++17 (ringan tanpa pustaka luar).
-     - 4 bioma semula jadi: Padang Rumput, Hutan, Gurun Pasir & Pergunungan Batu,
-       lengkap lembah sungai, tasik air, pantai pasir, bijih galian & gua 3D bawah tanah.
-     - Pokok oak dijana secara deterministik merentas sempadan chunk (100% bebas
-       perlumbaan data tanpa perlu kunci chunk jiran).
-     - Pondok permulaan berkekalan berhampiran koordinat (0..4, 0..4).
-  2. Penstriman Chunk Dinamik & Worker Thread (world/World.h/.cpp):
-     - 1 worker thread latar belakang jana chunk baru mengikut urutan paling dekat
-       dengan pemain tanpa menyekat render thread.
-     - Bajet tetap setiap bingkai (integrasi maks 3 chunk siap & bina maks 2 mesh
-       per bingkai) supaya terbang jauh tidak menyebabkan skrin sangkut (stutter).
-     - Pemunggahan automatik chunk jauh (buang RAM + padam GPU VBO segera) supaya
-       RAM kekal stabil walau terbang beribu blok.
-  3. Kawalan Jarak Pandangan & Keselamatan RAM Android 8:
-     - Butang "RD: 4" di kanan atas untuk tukar Render Distance (3 hingga 6 chunk)
-       secara langsung; kabus ufuk & zFar melaras automatik menyembunyikan pinggir dunia.
-     - Pengendali onTrimMemory di MainActivity turun ke RD 3 secara automatik jika
-       tablet Android 8 RAM kecil memberi amaran memori rendah.
-     - Versi GitHub Actions dinaikkan ke v0.4.<run_number> (sedia uji Kemas Kini manual).
+- [SELESAI] Fasa 4 / 10 : Penjana dunia tanpa had (4 bioma, sungai, tasik, gua 3D,
+                          pokok rentas chunk), worker thread latar belakang, butang
+                          RD 3-6 & perlindungan RAM Android 8 (onTrimMemory).
+- [SEMASA ] Fasa 5 / 10 : SIAP DIJANA (Menunggu push & ujian APK v0.5.x di tablet)
+  Perubahan Utama Fasa 5:
+  1. Fizik Pemain AABB (physics/PlayerController.h/.cpp):
+     - Kotak badan 0.6 x 1.8 blok (mata pada +1.62) dengan peleraian paksi X/Z/Y
+       berasingan supaya tidak tembus dinding atau lantai.
+     - Graviti, pijak tanah, lompat, dan berenang dalam air (BLK_WATER) dengan
+       perlindungan anti-jatuh jika chunk di bawah kaki belum selesai dijana.
+     - Dua mod pergerakan: Jalan (graviti) & Terbang bebas — tukar dengan
+       dwiketuk pantas butang LOMPAT atau tekan butang suis Jalan/Terbang di atas.
+  2. DDA Raycast 3D & Interaksi Blok (physics/Raycast.h/.cpp + Engine.cpp):
+     - Algoritma Amanatides-Woo DDA selamat -ffast-math (jarak capai 5.5 blok).
+     - Pecah blok (lindungi bedrock y=0) & susun blok pada muka sasaran dengan
+       sekatan anti-tersekat dalam kotak badan pemain.
+     - Bina semula mesh chunk & jiran sempadan serta-merta (0-bingkai lengah).
+  3. Bingkai Garisan Luar Blok Disasar (render/GlRenderer.h/.cpp):
+     - Shader GL_LINES khusus dengan pengembangan 0.006 blok elak Z-fighting
+       pada depth buffer 16-bit GPU Mali lama.
+  4. Kawalan Interaksi & Bar Pilihan Cepat 8 Blok (MainActivity, VoxelSurfaceView, XML):
+     - Skrin tengah: seret = pusing kamera, ketuk pantas = susun blok, tekan tahan
+       = pecah blok berulang (gaya MCPE).
+     - Butang khas PECAH & LETAK di kanan bawah untuk lebih mudah ditekan budak.
+     - Bar cepat 8 blok bertekstur sebenar (dipotong terus dari atlas.png) di bawah
+       tengah: Papan Kayu, Rumput, Tanah, Batu Buntar, Kayu Balak, Bata Merah,
+       Kaca & Blok Emas.
+     - Versi GitHub Actions dinaikkan ke v0.5.<run_number> (sedia uji Kemas Kini manual).
 
-[FAIL DITAMBAH / DIKEMASKINI DALAM FASA 4]
-(Fail Fasa 1-3 yang tidak berubah seperti Chunk.h/.cpp, BlockRegistry, ChunkMesher,
- atlas.png & updater/ tidak disertakan semula dalam ZIP Fasa 4)
+[FAIL DITAMBAH / DIKEMASKINI DALAM FASA 5]
+(Fail Fasa 1-4 yang tidak berubah seperti World.h/.cpp, WorldGen, Chunk, ChunkMesher,
+ BlockRegistry, atlas.png & updater/ tidak disertakan semula dalam ZIP Fasa 5)
 * DIKEMASKINI: .github/workflows/build-apk.yml
 * DIKEMASKINI: app/src/main/cpp/CMakeLists.txt
-* BARU       : app/src/main/cpp/world/WorldGen.h
-* BARU       : app/src/main/cpp/world/WorldGen.cpp
-* DIKEMASKINI: app/src/main/cpp/world/World.h
-* DIKEMASKINI: app/src/main/cpp/world/World.cpp
+* BARU       : app/src/main/cpp/physics/Raycast.h
+* BARU       : app/src/main/cpp/physics/Raycast.cpp
+* BARU       : app/src/main/cpp/physics/PlayerController.h
+* BARU       : app/src/main/cpp/physics/PlayerController.cpp
 * DIKEMASKINI: app/src/main/cpp/render/Camera.h
 * DIKEMASKINI: app/src/main/cpp/render/Camera.cpp
 * DIKEMASKINI: app/src/main/cpp/render/GlRenderer.h
@@ -60,12 +66,18 @@ Lapisan UI   : Kotlin nipis + Android XML View klasik (ringan & jimat RAM)
 * DIKEMASKINI: app/src/main/cpp/core/Engine.h
 * DIKEMASKINI: app/src/main/cpp/core/Engine.cpp
 * DIKEMASKINI: app/src/main/cpp/jni/NativeEntry.cpp
-* DIKEMASKINI: app/src/main/java/com/muz/kraftmini/NativeBridge.kt
-* DIKEMASKINI: app/src/main/java/com/muz/kraftmini/MainActivity.kt
+* BARU       : app/src/main/res/drawable/bg_action_break.xml
+* BARU       : app/src/main/res/drawable/bg_action_place.xml
+* BARU       : app/src/main/res/drawable/bg_hotbar_slot.xml
+* BARU       : app/src/main/res/drawable/bg_hotbar_slot_selected.xml
 * DIKEMASKINI: app/src/main/res/layout/activity_main.xml
+* DIKEMASKINI: app/src/main/java/com/muz/kraftmini/AssetTextureLoader.kt
+* DIKEMASKINI: app/src/main/java/com/muz/kraftmini/NativeBridge.kt
+* DIKEMASKINI: app/src/main/java/com/muz/kraftmini/VoxelSurfaceView.kt
+* DIKEMASKINI: app/src/main/java/com/muz/kraftmini/MainActivity.kt
 * DIKEMASKINI: docs/handoff.txt
 
-[STRUKTUR FAIL PENUH KUMULATIF (FASA 1 HINGGA FASA 4)]
+[STRUKTUR FAIL PENUH KUMULATIF (FASA 1 HINGGA FASA 5)]
 .github/workflows/build-apk.yml
 .gitignore
 build.gradle.kts
@@ -83,6 +95,10 @@ app/src/main/res/drawable/bg_hud_panel.xml
 app/src/main/res/drawable/bg_hud_button.xml
 app/src/main/res/drawable/bg_hud_button_secondary.xml
 app/src/main/res/drawable/bg_control_btn.xml
+app/src/main/res/drawable/bg_action_break.xml
+app/src/main/res/drawable/bg_action_place.xml
+app/src/main/res/drawable/bg_hotbar_slot.xml
+app/src/main/res/drawable/bg_hotbar_slot_selected.xml
 app/src/main/res/layout/activity_main.xml
 app/src/main/res/mipmap-{mdpi,hdpi,xhdpi,xxhdpi}/ic_launcher.png
 app/src/main/java/com/muz/kraftmini/AssetTextureLoader.kt
@@ -112,16 +128,21 @@ app/src/main/cpp/world/WorldGen.h
 app/src/main/cpp/world/WorldGen.cpp
 app/src/main/cpp/world/World.h
 app/src/main/cpp/world/World.cpp
+app/src/main/cpp/physics/Raycast.h
+app/src/main/cpp/physics/Raycast.cpp
+app/src/main/cpp/physics/PlayerController.h
+app/src/main/cpp/physics/PlayerController.cpp
 app/src/main/cpp/jni/NativeEntry.cpp
 
-[SEMAKAN UJIAN FASA 4 DI TABLET ANDROID 8]
-1. Kemas kini terus melalui butang "Kemas Kini" (v0.3.x -> v0.4.x) atau pasang APK.
-2. Terbang jauh ke depan: bukit, hutan, sungai & gurun muncul sendiri tanpa skrin sangkut.
-3. Nilai RAM kekal terkawal (~1.0-2.5 MB untuk chunk) kerana chunk belakang dipunggah automatik.
-4. Tekan butang "RD: 4" untuk uji jarak 3, 4, 5 & 6 chunk serta kesan kabus ufuk.
+[SEMAKAN UJIAN FASA 5 DI TABLET ANDROID 8]
+1. Kemas kini terus melalui butang "Kemas Kini" (v0.4.x -> v0.5.x) atau pasang APK.
+2. Watak terus berdiri atas tanah di hadapan pondok; jalan & lompat panjat blok berfungsi.
+3. Bingkai hitam muncul pada blok yang disasar tanda +; nama blok keluar di HUD.
+4. Uji ketuk skrin / butang LETAK untuk bina dinding & tahan skrin / PECAH untuk gali.
+5. Dwiketuk LOMPAT (atau tekan suis Jalan/Terbang) untuk uji mod terbang naik/turun.
 
-[PELAN FASA SETERUSNYA (FASA 5 / 10)]
-- Fizik pemain AABB (graviti, pijak tanah, lompat, halang tembus dinding, berenang dalam air
-  + dwiketuk butang lompat untuk tukar mod terbang/jalan gaya MCPE).
-- DDA Raycast + kotak garisan luar blok disasar + aksi pecah blok (tahan/butang) dan
-  susun blok baharu (ketuk/butang) secara langsung pada dunia chunk.
+[PELAN FASA SETERUSNYA (FASA 6 / 10)]
+- Sistem pencahayaan voxel sebenar: cahaya langit (sky light), cahaya obor/glowstone
+  (block light flood-fill 0..15) dan Ambient Occlusion (AO) pada bucu blok.
+- Kitaran siang-malam (warna langit, matahari/bulan & kecerahan dunia berubah lancar)
+  serta blok sumber cahaya baharu (Obor / Lampu Glowstone) untuk menerangi gua & rumah.

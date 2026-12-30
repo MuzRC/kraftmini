@@ -8,9 +8,11 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -28,31 +30,71 @@ import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
+    private data class QuickBlockItem(
+        val blockId: Int,
+        val tileIndex: Int,
+        val label: String
+    )
+
+    private val quickBlocks = listOf(
+        QuickBlockItem(5, 5, "Papan Kayu"),
+        QuickBlockItem(1, 1, "Rumput"),
+        QuickBlockItem(2, 2, "Tanah"),
+        QuickBlockItem(4, 4, "Batu Buntar"),
+        QuickBlockItem(6, 6, "Kayu Balak"),
+        QuickBlockItem(9, 10, "Bata Merah"),
+        QuickBlockItem(10, 11, "Kaca"),
+        QuickBlockItem(13, 14, "Blok Emas")
+    )
+
     private lateinit var surfaceView: VoxelSurfaceView
     private lateinit var tvTitleVersion: TextView
     private lateinit var tvFps: TextView
     private lateinit var tvWorldStats: TextView
     private lateinit var tvDeviceInfo: TextView
 
+    private lateinit var btnFlyToggle: Button
     private lateinit var btnRenderDist: Button
     private lateinit var btnResetCamera: Button
     private lateinit var btnCheckUpdate: Button
+    private lateinit var btnFlyUp: Button
+    private lateinit var btnFlyDown: Button
+    private lateinit var btnBreakBlock: Button
+    private lateinit var btnPlaceBlock: Button
+
+    private lateinit var tvSelectedBlockName: TextView
+    private lateinit var quickHotbarContainer: LinearLayout
+    private val hotbarSlotViews = mutableListOf<ImageView>()
+    private var selectedSlotIndex = 0
+
     private lateinit var updateStatusCard: LinearLayout
     private lateinit var tvUpdateStatus: TextView
     private lateinit var progressUpdate: ProgressBar
     private lateinit var btnUpdateAction: Button
     private lateinit var btnUpdateCancel: Button
 
-    // Status kawalan sentuh D-Pad & terbang
+    // Status kawalan sentuh D-Pad, lompat & terbang
     private var holdForward = false
     private var holdBack = false
     private var holdLeft = false
     private var holdRight = false
     private var holdUp = false
     private var holdDown = false
+    private var isFlyingMode = false
+    private var lastJumpTapMs = 0L
     private var currentRenderDist = 4
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var breakButtonHeld = false
+    private val breakButtonRepeater = object : Runnable {
+        override fun run() {
+            if (breakButtonHeld) {
+                NativeBridge.nativeBreakTargetBlock()
+                mainHandler.postDelayed(this, 240L)
+            }
+        }
+    }
+
     private var pendingAutoInstallFile: File? = null
     private var awaitingInstallPermission = false
     private var autoInstallTriggeredForPath: String? = null
@@ -73,9 +115,18 @@ class MainActivity : AppCompatActivity() {
         tvWorldStats = findViewById(R.id.tvWorldStats)
         tvDeviceInfo = findViewById(R.id.tvDeviceInfo)
 
+        btnFlyToggle = findViewById(R.id.btnFlyToggle)
         btnRenderDist = findViewById(R.id.btnRenderDist)
         btnResetCamera = findViewById(R.id.btnResetCamera)
         btnCheckUpdate = findViewById(R.id.btnCheckUpdate)
+        btnFlyUp = findViewById(R.id.btnFlyUp)
+        btnFlyDown = findViewById(R.id.btnFlyDown)
+        btnBreakBlock = findViewById(R.id.btnBreakBlock)
+        btnPlaceBlock = findViewById(R.id.btnPlaceBlock)
+
+        tvSelectedBlockName = findViewById(R.id.tvSelectedBlockName)
+        quickHotbarContainer = findViewById(R.id.quickHotbarContainer)
+
         updateStatusCard = findViewById(R.id.updateStatusCard)
         tvUpdateStatus = findViewById(R.id.tvUpdateStatus)
         progressUpdate = findViewById(R.id.progressUpdate)
@@ -99,7 +150,14 @@ class MainActivity : AppCompatActivity() {
         }
 
         setupMovementControls()
+        setupBlockActionButtons()
+        setupQuickHotbar()
         updateRenderDistanceUi(currentRenderDist)
+        syncFlyUi(NativeBridge.nativeIsFlying())
+
+        btnFlyToggle.setOnClickListener {
+            toggleFlyModeAndRefreshUi()
+        }
 
         btnRenderDist.setOnClickListener {
             val nextRd = if (currentRenderDist >= 6) 3 else currentRenderDist + 1
@@ -140,6 +198,91 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun setupQuickHotbar() {
+        quickHotbarContainer.removeAllViews()
+        hotbarSlotViews.clear()
+
+        val tileIds = quickBlocks.map { it.tileIndex }.toIntArray()
+        val tileBitmaps = AssetTextureLoader.loadAtlasTiles(this, tileIds, 64)
+        val density = resources.displayMetrics.density
+        val slotPx = (36f * density).toInt()
+        val padPx = (3f * density).toInt()
+        val marginPx = (2f * density).toInt()
+
+        quickBlocks.forEachIndexed { idx, item ->
+            val iv = ImageView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(slotPx, slotPx).apply {
+                    setMargins(marginPx, 0, marginPx, 0)
+                }
+                setPadding(padPx, padPx, padPx, padPx)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                tileBitmaps[item.tileIndex]?.let { setImageBitmap(it) }
+                setOnClickListener { selectQuickSlot(idx) }
+            }
+            hotbarSlotViews.add(iv)
+            quickHotbarContainer.addView(iv)
+        }
+
+        selectQuickSlot(0)
+    }
+
+    private fun selectQuickSlot(index: Int) {
+        selectedSlotIndex = index.coerceIn(0, quickBlocks.lastIndex)
+        val chosen = quickBlocks[selectedSlotIndex]
+        NativeBridge.nativeSetSelectedBlock(chosen.blockId)
+        tvSelectedBlockName.text = "${chosen.label}  (Ketuk: Letak | Tahan: Pecah)"
+
+        hotbarSlotViews.forEachIndexed { idx, view ->
+            view.setBackgroundResource(
+                if (idx == selectedSlotIndex) R.drawable.bg_hotbar_slot_selected
+                else R.drawable.bg_hotbar_slot
+            )
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun setupBlockActionButtons() {
+        btnBreakBlock.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    view.isPressed = true
+                    breakButtonHeld = true
+                    NativeBridge.nativeBreakTargetBlock()
+                    mainHandler.removeCallbacks(breakButtonRepeater)
+                    mainHandler.postDelayed(breakButtonRepeater, 280L)
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    view.isPressed = false
+                    breakButtonHeld = false
+                    mainHandler.removeCallbacks(breakButtonRepeater)
+                    true
+                }
+                else -> true
+            }
+        }
+
+        btnPlaceBlock.setOnClickListener {
+            NativeBridge.nativePlaceTargetBlock()
+        }
+    }
+
+    private fun toggleFlyModeAndRefreshUi() {
+        val nowFlying = NativeBridge.nativeToggleFlyMode()
+        syncFlyUi(nowFlying)
+    }
+
+    private fun syncFlyUi(flying: Boolean) {
+        isFlyingMode = flying
+        btnFlyToggle.text = if (flying) "Terbang" else "Jalan"
+        btnFlyUp.text = if (flying) "NAIK" else "LOMPAT"
+        btnFlyDown.visibility = if (flying) View.VISIBLE else View.GONE
+        if (!flying && holdDown) {
+            holdDown = false
+            pushMoveInputToNative()
+        }
+    }
+
     private fun applyRenderDistance(rd: Int) {
         currentRenderDist = rd.coerceIn(3, 6)
         updateRenderDistanceUi(currentRenderDist)
@@ -152,7 +295,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        // Perlindungan RAM automatik untuk tablet China Android 8 (1GB-2GB RAM)
         if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && currentRenderDist > 3) {
             applyRenderDistance(3)
         }
@@ -164,8 +306,33 @@ class MainActivity : AppCompatActivity() {
         bindHoldButton(findViewById(R.id.btnMoveBack)) { holdBack = it }
         bindHoldButton(findViewById(R.id.btnMoveLeft)) { holdLeft = it }
         bindHoldButton(findViewById(R.id.btnMoveRight)) { holdRight = it }
-        bindHoldButton(findViewById(R.id.btnFlyUp)) { holdUp = it }
-        bindHoldButton(findViewById(R.id.btnFlyDown)) { holdDown = it }
+        bindHoldButton(btnFlyDown) { holdDown = it }
+
+        // Butang LOMPAT/NAIK menyokong dwiketuk cepat untuk tukar mod Jalan <-> Terbang gaya MCPE
+        btnFlyUp.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    view.isPressed = true
+                    val now = SystemClock.uptimeMillis()
+                    if (now - lastJumpTapMs <= 300L) {
+                        lastJumpTapMs = 0L
+                        toggleFlyModeAndRefreshUi()
+                    } else {
+                        lastJumpTapMs = now
+                    }
+                    holdUp = true
+                    pushMoveInputToNative()
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    view.isPressed = false
+                    holdUp = false
+                    pushMoveInputToNative()
+                    true
+                }
+                else -> true
+            }
+        }
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -203,6 +370,8 @@ class MainActivity : AppCompatActivity() {
         holdRight = false
         holdUp = false
         holdDown = false
+        breakButtonHeld = false
+        mainHandler.removeCallbacks(breakButtonRepeater)
         NativeBridge.nativeSetMoveInput(0f, 0f, 0f)
     }
 

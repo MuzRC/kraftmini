@@ -16,6 +16,13 @@ struct RenderStats {
     int drawnQuads = 0;
 };
 
+struct TargetSelection {
+    bool active = false;
+    int bx = 0;
+    int by = 0;
+    int bz = 0;
+};
+
 class GlRenderer {
 public:
     GlRenderer() = default;
@@ -33,7 +40,11 @@ public:
     void removeChunkMesh(int64_t chunkKey);
     void clearChunkMeshes();
 
-    void render(const float viewProj[16], float camX, float camY, float camZ);
+    void render(
+        const float viewProj[16],
+        float camX, float camY, float camZ,
+        const TargetSelection& selection
+    );
     void shutdown();
 
     const std::string& gpuInfo() const { return gpuInfo_; }
@@ -58,15 +69,17 @@ private:
     GLuint linkProgram(const char* vertSrc, const char* fragSrc);
     void createFallbackAtlas();
     void createSharedQuadIbo();
+    void createSelectionBoxVbo();
     void drawQuadBuffer(GLuint vbo, int quadCount) const;
+    void drawSelectionBox(const float viewProj[16], const TargetSelection& sel) const;
 
     static void extractFrustumPlanes(const float vp[16], FrustumPlane planes[6]);
     static bool isChunkVisible(const FrustumPlane planes[6], int cx, int cz, int maxY);
 
+    // Shader terrain bertekstur
     GLuint program_ = 0;
     GLuint sharedIbo_ = 0;
     GLuint atlasTex_ = 0;
-
     GLint attrLocalPos_ = -1;
     GLint attrShade_ = -1;
     GLint attrUv_ = -1;
@@ -76,6 +89,14 @@ private:
     GLint uniFogColor_ = -1;
     GLint uniFogRange_ = -1;
     GLint uniAtlas_ = -1;
+
+    // Shader kotak bingkai sasaran blok (GL_LINES)
+    GLuint lineProgram_ = 0;
+    GLuint lineVbo_ = 0;
+    GLint lineAttrPos_ = -1;
+    GLint lineUniVp_ = -1;
+    GLint lineUniBoxMin_ = -1;
+    GLint lineUniColor_ = -1;
 
     std::unordered_map<int64_t, ChunkGpuEntry> chunkMeshes_;
     std::vector<const ChunkGpuEntry*> visibleScratch_;

@@ -1,7 +1,10 @@
 #pragma once
 
+#include "physics/PlayerController.h"
+#include "physics/Raycast.h"
 #include "render/Camera.h"
 #include "render/GlRenderer.h"
+#include "world/BlockRegistry.h"
 #include "world/World.h"
 
 #include <atomic>
@@ -30,6 +33,12 @@ public:
     void resetCamera();
     void setRenderDistance(int radiusChunks);
 
+    bool toggleFlyMode();
+    bool isFlying() const { return desiredFlying_.load(); }
+    void setSelectedBlock(int blockId);
+    void requestBreakBlock();
+    void requestPlaceBlock();
+
     std::string gpuInfo() const;
     std::string playerPosString() const;
     std::string worldStatsString() const;
@@ -38,11 +47,14 @@ public:
 
 private:
     void applyRenderDistanceLocked(int rd);
-    void resetCameraToSpawn();
+    void resetPlayerToSpawn();
+    bool handleBlockBreak(const RaycastHit& hit);
+    bool handleBlockPlace(const RaycastHit& hit, uint8_t blockId);
 
     std::unique_ptr<GlRenderer> renderer_;
     std::unique_ptr<World> world_;
     Camera camera_;
+    PlayerController player_;
 
     mutable std::mutex inputMutex_;
     float moveForward_ = 0.0f;
@@ -53,9 +65,14 @@ private:
     bool resetRequested_ = false;
     int pendingRenderDistance_ = 4;
     bool renderDistanceDirty_ = true;
+    int pendingBreakCount_ = 0;
+    int pendingPlaceCount_ = 0;
+
+    std::atomic<bool> desiredFlying_{false};
+    std::atomic<int> selectedBlockId_{static_cast<int>(BLK_PLANKS)};
 
     mutable std::mutex statsMutex_;
-    std::string posText_ = "XYZ: 2.5, 38.0, 16.5";
+    std::string posText_ = "XYZ: 2.5, 33.0, 9.5";
     std::string worldStatsText_ = "Chunk: --";
 
     std::chrono::steady_clock::time_point lastFrameTime_;

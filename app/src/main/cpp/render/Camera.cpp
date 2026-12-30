@@ -41,16 +41,27 @@ Camera::Camera() {
 
 void Camera::reset() {
     posX_ = 2.5f;
-    posY_ = 38.0f;
-    posZ_ = 16.5f;
+    posY_ = 34.6f;
+    posZ_ = 9.5f;
     yaw_ = 0.0f;
-    pitch_ = -0.24f;
+    pitch_ = -0.10f;
 }
 
 void Camera::setPosition(float x, float y, float z, float yawRad, float pitchRad) {
     posX_ = x;
     posY_ = y;
     posZ_ = z;
+    yaw_ = yawRad;
+    pitch_ = std::clamp(pitchRad, -kMaxPitch, kMaxPitch);
+}
+
+void Camera::setEyePosition(float x, float y, float z) {
+    posX_ = x;
+    posY_ = y;
+    posZ_ = z;
+}
+
+void Camera::setAngles(float yawRad, float pitchRad) {
     yaw_ = yawRad;
     pitch_ = std::clamp(pitchRad, -kMaxPitch, kMaxPitch);
 }
@@ -72,33 +83,16 @@ void Camera::addLookDelta(float deltaYawRad, float deltaPitchRad) {
     pitch_ = std::clamp(pitch_ + deltaPitchRad, -kMaxPitch, kMaxPitch);
 }
 
-void Camera::moveLocal(float forward, float strafe, float vertical, float speed, float dt) {
-    const float fwdX = std::sin(yaw_);
-    const float fwdZ = -std::cos(yaw_);
-    const float rightX = std::cos(yaw_);
-    const float rightZ = std::sin(yaw_);
-
-    float moveX = fwdX * forward + rightX * strafe;
-    float moveZ = fwdZ * forward + rightZ * strafe;
-
-    const float horizLenSq = moveX * moveX + moveZ * moveZ;
-    if (horizLenSq > 1.0f) {
-        const float invLen = 1.0f / std::sqrt(horizLenSq);
-        moveX *= invLen;
-        moveZ *= invLen;
-    }
-
-    const float dist = speed * dt;
-    posX_ += moveX * dist;
-    posY_ = std::clamp(posY_ + vertical * dist, 2.0f, 126.0f);
-    posZ_ += moveZ * dist;
+void Camera::getLookVector(float& outX, float& outY, float& outZ) const {
+    const float cosP = std::cos(pitch_);
+    outX = std::sin(yaw_) * cosP;
+    outY = std::sin(pitch_);
+    outZ = -std::cos(yaw_) * cosP;
 }
 
 void Camera::buildViewProjMatrix(float outVp[16]) const {
-    const float cosP = std::cos(pitch_);
-    const float fx = std::sin(yaw_) * cosP;
-    const float fy = std::sin(pitch_);
-    const float fz = -std::cos(yaw_) * cosP;
+    float fx = 0.0f, fy = 0.0f, fz = -1.0f;
+    getLookVector(fx, fy, fz);
 
     float rx = -fz;
     float ry = 0.0f;

@@ -8,7 +8,6 @@ namespace km {
 
 namespace {
 
-// 8,000 quad = 32,000 bucu (< 32,767 selamat daripada bug signed-short Mali-400)
 constexpr int kMaxQuadsPerBatch = 8000;
 
 const char* kVertexShaderSrc = R"(
@@ -57,6 +56,23 @@ void main() {
 }
 )";
 
+const char* kLineVertexShaderSrc = R"(
+attribute vec3 aPos;
+uniform mat4 uVp;
+uniform vec3 uBoxMin;
+void main() {
+    gl_Position = uVp * vec4(aPos + uBoxMin, 1.0);
+}
+)";
+
+const char* kLineFragmentShaderSrc = R"(
+precision mediump float;
+uniform vec4 uColor;
+void main() {
+    gl_FragColor = uColor;
+}
+)";
+
 } // namespace
 
 GlRenderer::~GlRenderer() {
@@ -70,11 +86,11 @@ bool GlRenderer::init() {
     const char* versionStr = reinterpret_cast<const char*>(glGetString(GL_VERSION));
     gpuInfo_ = std::string("GPU: ") + (rendererStr ? rendererStr : "Unknown") +
                " | " + (versionStr ? versionStr : "GLES2");
-    KM_LOGI("OpenGL ES 2.0 initialized (Phase 4 Streaming): %s", gpuInfo_.c_str());
+    KM_LOGI("OpenGL ES 2.0 initialized (Phase 5 Physics + Block Edit): %s", gpuInfo_.c_str());
 
     program_ = linkProgram(kVertexShaderSrc, kFragmentShaderSrc);
     if (program_ == 0) {
-        KM_LOGE("Failed to link Phase 4 GLES2 chunk shader program");
+        KM_LOGE("Failed to link terrain shader program");
         return false;
     }
 
@@ -87,6 +103,15 @@ bool GlRenderer::init() {
     uniFogColor_ = glGetUniformLocation(program_, "uFogColor");
     uniFogRange_ = glGetUniformLocation(program_, "uFogRange");
     uniAtlas_ = glGetUniformLocation(program_, "uAtlas");
+
+    lineProgram_ = linkProgram(kLineVertexShaderSrc, kLineFragmentShaderSrc);
+    if (lineProgram_ != 0) {
+        lineAttrPos_ = glGetAttribLocation(lineProgram_, "aPos");
+        lineUniVp_ = glGetUniformLocation(lineProgram_, "uVp");
+        lineUniBoxMin_ = glGetUniformLocation(lineProgram_, "uBoxMin");
+        lineUniColor_ = glGetUniformLocation(lineProgram_, "uColor");
+        createSelectionBoxVbo();
+    }
 
     createFallbackAtlas();
     createSharedQuadIbo();
@@ -168,6 +193,39 @@ void GlRenderer::createSharedQuadIbo() {
         GL_STATIC_DRAW
     );
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+}
+
+void GlRenderer::createSelectionBoxVbo() {
+    if (lineVbo_ != 0) {
+        glDeleteBuffers(1, &lineVbo_);
+        lineVbo_ = 0;
+    }
+    // Sedikit mengembang untuk mengelak Z-fighting pada depth buffer 16-bit GPU Mali
+    constexpr float a = -0.006f;
+    constexpr float b =  1.006f;
+
+    const float edges[24 * 3] = {
+        // 4 sisi bawah
+        a, a, a,  b, a, a,
+        b, a, a,  b, a, b,
+        b, a, b,  a, a, b,
+        a, a, b,  a, a, a,
+        // 4 sisi atas
+        a, b, a,  b, b, a,
+        b, b, a,  b, b, b,
+        b, b, b,  a, b, b,
+        a, b, b,  a, b, a,
+        // 4 tiang menegak
+        a, a, a,  a, b, a,
+        b, a, a,  b, b, a,
+        b, a, b,  b, b, b,
+        a, a, b,  a, b, b
+    };
+
+    glGenBuffers(1, &lineVbo_);
+    glBindBuffer(GL_ARRAY_BUFFER, lineVbo_);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(edges), edges, GL_STATIC_DRAW);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
 }
 
 void GlRenderer::uploadChunkMesh(const ChunkMeshData& meshData) {
@@ -293,7 +351,44 @@ void GlRenderer::drawQuadBuffer(GLuint vbo, int quadCount) const {
     }
 }
 
-void GlRenderer::render(const float viewProj[16], float camX, float camY, float camZ) {
+void GlRenderer::drawSelectionBox(const float viewProj[16], const TargetSelection& sel) const {
+    if (!sel.active || lineProgram_ == 0 || lineVbo_ == 0) {
+        return;
+    }
+
+    glUseProgram(lineProgram_);
+    glUniformMatrix4fv(lineUniVp_, 1, GL_FALSE, viewProj);
+    glUniform3f(
+        lineUniBoxMin_,
+        static_cast<float>(sel.bx),
+        static_cast<float>(sel.by),
+        static_cast<float>(sel.bz)
+    );
+    glUniform4f(lineUniColor_, 0.06f, 0.06f, 0.08f, 0.90f);
+
+    glEnable(GL_BLEND);
+    glDepthMask(GL_FALSE);
+    glLineWidth(2.5f);
+
+    glBindBuffer(GL_ARRAY_BUFFER, lineVbo_);
+    glEnableVertexAttribArray(static_cast<GLuint>(lineAttrPos_));
+    glVertexAttribPointer(
+        static_cast<GLuint>(lineAttrPos_), 3, GL_FLOAT, GL_FALSE, 0,
+        reinterpret_cast<const void*>(0)
+    );
+    glDrawArrays(GL_LINES, 0, 24);
+
+    glDisableVertexAttribArray(static_cast<GLuint>(lineAttrPos_));
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glDepthMask(GL_TRUE);
+    glDisable(GL_BLEND);
+}
+
+void GlRenderer::render(
+    const float viewProj[16],
+    float camX, float camY, float camZ,
+    const TargetSelection& selection
+) {
     constexpr float kSkyR = 0.49f;
     constexpr float kSkyG = 0.75f;
     constexpr float kSkyB = 0.99f;
@@ -381,6 +476,9 @@ void GlRenderer::render(const float viewProj[16], float camX, float camY, float 
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
     glBindTexture(GL_TEXTURE_2D, 0);
+
+    // Pas 3: Kotak garisan luar blok yang sedang disasar tanda +
+    drawSelectionBox(viewProj, selection);
 }
 
 void GlRenderer::shutdown() {
@@ -389,6 +487,10 @@ void GlRenderer::shutdown() {
         glDeleteBuffers(1, &sharedIbo_);
         sharedIbo_ = 0;
     }
+    if (lineVbo_ != 0) {
+        glDeleteBuffers(1, &lineVbo_);
+        lineVbo_ = 0;
+    }
     if (atlasTex_ != 0) {
         glDeleteTextures(1, &atlasTex_);
         atlasTex_ = 0;
@@ -396,6 +498,10 @@ void GlRenderer::shutdown() {
     if (program_ != 0) {
         glDeleteProgram(program_);
         program_ = 0;
+    }
+    if (lineProgram_ != 0) {
+        glDeleteProgram(lineProgram_);
+        lineProgram_ = 0;
     }
 }
 

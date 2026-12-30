@@ -26,15 +26,15 @@
         android:textSize="26sp"
         android:textStyle="bold" />
 
-    <!-- Panel diagnostik kiri atas (FPS, Koordinat, Streaming Chunk/RAM & GPU) -->
+    <!-- Panel diagnostik kiri atas -->
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="top|start"
-        android:layout_margin="10dp"
+        android:layout_margin="8dp"
         android:background="@drawable/bg_hud_panel"
         android:orientation="vertical"
-        android:padding="8dp">
+        android:padding="7dp">
 
         <TextView
             android:id="@+id/tvTitleVersion"
@@ -42,7 +42,7 @@
             android:layout_height="wrap_content"
             android:text="KraftMini"
             android:textColor="#FFFFFFFF"
-            android:textSize="13sp"
+            android:textSize="12sp"
             android:textStyle="bold" />
 
         <TextView
@@ -52,7 +52,7 @@
             android:layout_marginTop="2dp"
             android:text="FPS: -- | XYZ: 0.0, 0.0, 0.0"
             android:textColor="#FF81C784"
-            android:textSize="12sp"
+            android:textSize="11sp"
             android:textStyle="bold" />
 
         <TextView
@@ -60,27 +60,27 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:text="Chunk: -- | RD: 4 | RAM: --"
+            android:text="Chunk: -- | RD: 4 | Sasar: -"
             android:textColor="#FFFFE082"
-            android:textSize="11sp" />
+            android:textSize="10sp" />
 
         <TextView
             android:id="@+id/tvDeviceInfo"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:maxWidth="330dp"
+            android:maxWidth="310dp"
             android:text="GPU: Mengesan..."
             android:textColor="#FFDDE6F0"
-            android:textSize="10sp" />
+            android:textSize="9sp" />
     </LinearLayout>
 
-    <!-- Panel butang kanan atas (Jarak Pandangan + Reset + Kemas Kini) -->
+    <!-- Panel butang kanan atas (Terbang + RD + Reset + Kemas Kini) -->
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="top|end"
-        android:layout_margin="10dp"
+        android:layout_margin="8dp"
         android:gravity="end"
         android:orientation="vertical">
 
@@ -90,47 +90,62 @@
             android:orientation="horizontal">
 
             <Button
+                android:id="@+id/btnFlyToggle"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:layout_marginEnd="5dp"
+                android:background="@drawable/bg_hud_button_secondary"
+                android:minWidth="66dp"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:text="Jalan"
+                android:textAllCaps="false"
+                android:textColor="#FF80DEEA"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <Button
                 android:id="@+id/btnRenderDist"
                 android:layout_width="wrap_content"
-                android:layout_height="38dp"
-                android:layout_marginEnd="6dp"
+                android:layout_height="36dp"
+                android:layout_marginEnd="5dp"
                 android:background="@drawable/bg_hud_button_secondary"
-                android:minWidth="68dp"
-                android:paddingStart="10dp"
-                android:paddingEnd="10dp"
+                android:minWidth="56dp"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
                 android:text="RD: 4"
                 android:textAllCaps="false"
                 android:textColor="#FFFFE082"
-                android:textSize="12sp"
+                android:textSize="11sp"
                 android:textStyle="bold" />
 
             <Button
                 android:id="@+id/btnResetCamera"
                 android:layout_width="wrap_content"
-                android:layout_height="38dp"
-                android:layout_marginEnd="6dp"
+                android:layout_height="36dp"
+                android:layout_marginEnd="5dp"
                 android:background="@drawable/bg_hud_button_secondary"
-                android:minWidth="64dp"
-                android:paddingStart="10dp"
-                android:paddingEnd="10dp"
+                android:minWidth="54dp"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
                 android:text="@string/btn_reset_cam"
                 android:textAllCaps="false"
                 android:textColor="#FFFFFFFF"
-                android:textSize="12sp"
+                android:textSize="11sp"
                 android:textStyle="bold" />
 
             <Button
                 android:id="@+id/btnCheckUpdate"
                 android:layout_width="wrap_content"
-                android:layout_height="38dp"
+                android:layout_height="36dp"
                 android:background="@drawable/bg_hud_button"
-                android:minWidth="102dp"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
+                android:minWidth="86dp"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
                 android:text="@string/btn_check_update"
                 android:textAllCaps="false"
                 android:textColor="#FFFFFFFF"
-                android:textSize="12sp"
+                android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
@@ -204,19 +219,19 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|start"
-        android:layout_marginStart="18dp"
-        android:layout_marginBottom="18dp"
+        android:layout_marginStart="14dp"
+        android:layout_marginBottom="14dp"
         android:gravity="center"
         android:orientation="vertical">
 
         <Button
             android:id="@+id/btnMoveForward"
-            android:layout_width="60dp"
-            android:layout_height="60dp"
+            android:layout_width="54dp"
+            android:layout_height="54dp"
             android:background="@drawable/bg_control_btn"
             android:text="▲"
             android:textColor="#FFFFFFFF"
-            android:textSize="22sp" />
+            android:textSize="20sp" />
 
         <LinearLayout
             android:layout_width="wrap_content"
@@ -228,84 +243,138 @@
 
             <Button
                 android:id="@+id/btnMoveLeft"
-                android:layout_width="60dp"
-                android:layout_height="60dp"
+                android:layout_width="54dp"
+                android:layout_height="54dp"
                 android:background="@drawable/bg_control_btn"
                 android:text="◀"
                 android:textColor="#FFFFFFFF"
-                android:textSize="22sp" />
+                android:textSize="20sp" />
 
             <View
-                android:layout_width="56dp"
-                android:layout_height="56dp" />
+                android:layout_width="50dp"
+                android:layout_height="50dp" />
 
             <Button
                 android:id="@+id/btnMoveRight"
-                android:layout_width="60dp"
-                android:layout_height="60dp"
+                android:layout_width="54dp"
+                android:layout_height="54dp"
                 android:background="@drawable/bg_control_btn"
                 android:text="▶"
                 android:textColor="#FFFFFFFF"
-                android:textSize="22sp" />
+                android:textSize="20sp" />
         </LinearLayout>
 
         <Button
             android:id="@+id/btnMoveBack"
-            android:layout_width="60dp"
-            android:layout_height="60dp"
+            android:layout_width="54dp"
+            android:layout_height="54dp"
             android:background="@drawable/bg_control_btn"
             android:text="▼"
             android:textColor="#FFFFFFFF"
-            android:textSize="22sp" />
+            android:textSize="20sp" />
     </LinearLayout>
 
-    <!-- Kawalan terbang naik/turun kanan bawah -->
+    <!-- Kawalan kanan bawah: PECAH, LETAK + LOMPAT/NAIK & TURUN -->
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|end"
-        android:layout_marginEnd="20dp"
-        android:layout_marginBottom="26dp"
+        android:layout_marginEnd="14dp"
+        android:layout_marginBottom="16dp"
+        android:gravity="bottom|end"
         android:orientation="vertical">
 
-        <Button
-            android:id="@+id/btnFlyUp"
-            android:layout_width="64dp"
-            android:layout_height="64dp"
-            android:background="@drawable/bg_control_btn"
-            android:text="NAIK"
-            android:textAllCaps="false"
-            android:textColor="#FFFFFFFF"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="10dp"
+            android:orientation="horizontal">
 
-        <Button
-            android:id="@+id/btnFlyDown"
-            android:layout_width="64dp"
-            android:layout_height="64dp"
-            android:layout_marginTop="12dp"
-            android:background="@drawable/bg_control_btn"
-            android:text="TURUN"
-            android:textAllCaps="false"
-            android:textColor="#FFFFFFFF"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            <Button
+                android:id="@+id/btnBreakBlock"
+                android:layout_width="62dp"
+                android:layout_height="52dp"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/bg_action_break"
+                android:text="PECAH"
+                android:textAllCaps="false"
+                android:textColor="#FFFFFFFF"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btnPlaceBlock"
+                android:layout_width="62dp"
+                android:layout_height="52dp"
+                android:background="@drawable/bg_action_place"
+                android:text="LETAK"
+                android:textAllCaps="false"
+                android:textColor="#FFFFFFFF"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnFlyDown"
+                android:layout_width="62dp"
+                android:layout_height="58dp"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/bg_control_btn"
+                android:text="TURUN"
+                android:textAllCaps="false"
+                android:textColor="#FFFFFFFF"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <Button
+                android:id="@+id/btnFlyUp"
+                android:layout_width="70dp"
+                android:layout_height="58dp"
+                android:background="@drawable/bg_control_btn"
+                android:text="LOMPAT"
+                android:textAllCaps="false"
+                android:textColor="#FFFFFFFF"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
     </LinearLayout>
 
-    <!-- Nota fasa di bawah tengah -->
-    <TextView
-        android:id="@+id/tvPhaseHint"
+    <!-- Bar pilihan cepat 8 blok (Hotbar sementara Fasa 5) + nama blok aktif -->
+    <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|center_horizontal"
-        android:layout_marginBottom="10dp"
-        android:background="@drawable/bg_hud_panel"
-        android:paddingStart="10dp"
-        android:paddingTop="4dp"
-        android:paddingEnd="10dp"
-        android:paddingBottom="4dp"
-        android:text="Fasa 4: Dunia Tanpa Had (Bioma, Sungai, Gua) &amp; Worker Thread Latar Belakang"
-        android:textColor="#FFE3F2FD"
-        android:textSize="11sp" />
+        android:layout_marginBottom="8dp"
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/tvSelectedBlockName"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="4dp"
+            android:background="@drawable/bg_hud_panel"
+            android:paddingStart="8dp"
+            android:paddingTop="2dp"
+            android:paddingEnd="8dp"
+            android:paddingBottom="2dp"
+            android:text="Papan Kayu (Ketuk: Letak | Tahan: Pecah)"
+            android:textColor="#FFE3F2FD"
+            android:textSize="10sp" />
+
+        <LinearLayout
+            android:id="@+id/quickHotbarContainer"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_hud_panel"
+            android:orientation="horizontal"
+            android:padding="4dp" />
+    </LinearLayout>
 
 </FrameLayout>

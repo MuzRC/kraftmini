@@ -2,11 +2,14 @@ package com.muz.kraftmini
 
 import android.content.Context
 import android.opengl.GLSurfaceView
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.MotionEvent
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
+import kotlin.math.hypot
 
 class VoxelSurfaceView @JvmOverloads constructor(
     context: Context,
@@ -20,10 +23,28 @@ class VoxelSurfaceView @JvmOverloads constructor(
     private val renderer: VoxelRenderer
     var statsListener: StatsListener? = null
 
+    private val uiHandler = Handler(Looper.getMainLooper())
     private var lookPointerId: Int = MotionEvent.INVALID_POINTER_ID
+    private var downX: Float = 0f
+    private var downY: Float = 0f
     private var lastLookX: Float = 0f
     private var lastLookY: Float = 0f
+    private var downTimeMs: Long = 0L
+    private var hasDragged: Boolean = false
+    private var longPressTriggered: Boolean = false
+
     private val lookSensitivity: Float = 0.0042f
+    private val touchSlopPx: Float = 18f * resources.displayMetrics.density
+
+    private val repeatBreakRunnable = object : Runnable {
+        override fun run() {
+            if (lookPointerId != MotionEvent.INVALID_POINTER_ID && !hasDragged) {
+                longPressTriggered = true
+                NativeBridge.nativeBreakTargetBlock()
+                uiHandler.postDelayed(this, 260L)
+            }
+        }
+    }
 
     init {
         // Sasaran wajib OpenGL ES 2.0 untuk keserasian tablet Android 8 (Mali-400/450 dsb.)
@@ -45,8 +66,16 @@ class VoxelSurfaceView @JvmOverloads constructor(
                 if (lookPointerId == MotionEvent.INVALID_POINTER_ID) {
                     val idx = event.actionIndex
                     lookPointerId = event.getPointerId(idx)
-                    lastLookX = event.getX(idx)
-                    lastLookY = event.getY(idx)
+                    downX = event.getX(idx)
+                    downY = event.getY(idx)
+                    lastLookX = downX
+                    lastLookY = downY
+                    downTimeMs = SystemClock.uptimeMillis()
+                    hasDragged = false
+                    longPressTriggered = false
+
+                    uiHandler.removeCallbacks(repeatBreakRunnable)
+                    uiHandler.postDelayed(repeatBreakRunnable, 340L)
                 }
             }
             MotionEvent.ACTION_MOVE -> {
@@ -59,6 +88,12 @@ class VoxelSurfaceView @JvmOverloads constructor(
                         val dy = y - lastLookY
                         lastLookX = x
                         lastLookY = y
+
+                        if (!hasDragged && hypot((x - downX).toDouble(), (y - downY).toDouble()) > touchSlopPx) {
+                            hasDragged = true
+                            uiHandler.removeCallbacks(repeatBreakRunnable)
+                        }
+
                         if (dx != 0f || dy != 0f) {
                             NativeBridge.nativeAddLookDelta(
                                 dx * lookSensitivity,
@@ -71,10 +106,17 @@ class VoxelSurfaceView @JvmOverloads constructor(
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
                 val idx = event.actionIndex
                 if (event.getPointerId(idx) == lookPointerId) {
+                    uiHandler.removeCallbacks(repeatBreakRunnable)
+                    val elapsed = SystemClock.uptimeMillis() - downTimeMs
+                    // Ketuk pantas tanpa seret = susun blok baharu (gaya MCPE)
+                    if (!hasDragged && !longPressTriggered && elapsed < 260L) {
+                        NativeBridge.nativePlaceTargetBlock()
+                    }
                     lookPointerId = MotionEvent.INVALID_POINTER_ID
                 }
             }
             MotionEvent.ACTION_CANCEL -> {
+                uiHandler.removeCallbacks(repeatBreakRunnable)
                 lookPointerId = MotionEvent.INVALID_POINTER_ID
             }
         }
@@ -82,6 +124,7 @@ class VoxelSurfaceView @JvmOverloads constructor(
     }
 
     override fun onPause() {
+        uiHandler.removeCallbacks(repeatBreakRunnable)
         lookPointerId = MotionEvent.INVALID_POINTER_ID
         queueEvent { NativeBridge.nativeOnPause() }
         super.onPause()

@@ -19,6 +19,12 @@ object NativeBridge {
     external fun nativeResetCamera()
     external fun nativeSetRenderDistance(radiusChunks: Int)
 
+    external fun nativeToggleFlyMode(): Boolean
+    external fun nativeIsFlying(): Boolean
+    external fun nativeSetSelectedBlock(blockId: Int)
+    external fun nativeBreakTargetBlock()
+    external fun nativePlaceTargetBlock()
+
     external fun nativeGetGpuInfo(): String
     external fun nativeGetFps(): Float
     external fun nativeGetPlayerPos(): String
