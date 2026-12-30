@@ -9,15 +9,32 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
-    <!-- Panel diagnostik kiri atas (FPS, GPU & ABI) -->
+    <!-- Tanda sasar tengah (+) -->
+    <TextView
+        android:id="@+id/tvCrosshair"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:clickable="false"
+        android:focusable="false"
+        android:shadowColor="#CC000000"
+        android:shadowDx="1"
+        android:shadowDy="1"
+        android:shadowRadius="2"
+        android:text="+"
+        android:textColor="#EEFFFFFF"
+        android:textSize="26sp"
+        android:textStyle="bold" />
+
+    <!-- Panel diagnostik kiri atas (FPS, Koordinat, GPU & ABI) -->
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="top|start"
-        android:layout_margin="12dp"
+        android:layout_margin="10dp"
         android:background="@drawable/bg_hud_panel"
         android:orientation="vertical"
-        android:padding="10dp">
+        android:padding="8dp">
 
         <TextView
             android:id="@+id/tvTitleVersion"
@@ -25,7 +42,7 @@
             android:layout_height="wrap_content"
             android:text="KraftMini"
             android:textColor="#FFFFFFFF"
-            android:textSize="14sp"
+            android:textSize="13sp"
             android:textStyle="bold" />
 
         <TextView
@@ -33,9 +50,9 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:text="FPS: --"
+            android:text="FPS: -- | XYZ: 0.0, 0.0, 0.0"
             android:textColor="#FF81C784"
-            android:textSize="13sp"
+            android:textSize="12sp"
             android:textStyle="bold" />
 
         <TextView
@@ -43,34 +60,55 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:maxWidth="300dp"
+            android:maxWidth="310dp"
             android:text="GPU: Mengesan..."
             android:textColor="#FFDDE6F0"
-            android:textSize="11sp" />
+            android:textSize="10sp" />
     </LinearLayout>
 
-    <!-- Panel kemas kini manual kanan atas -->
+    <!-- Panel butang kanan atas (Reset Kamera + Kemas Kini) -->
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="top|end"
-        android:layout_margin="12dp"
+        android:layout_margin="10dp"
         android:gravity="end"
         android:orientation="vertical">
 
-        <Button
-            android:id="@+id/btnCheckUpdate"
+        <LinearLayout
             android:layout_width="wrap_content"
-            android:layout_height="40dp"
-            android:background="@drawable/bg_hud_button"
-            android:minWidth="120dp"
-            android:paddingStart="14dp"
-            android:paddingEnd="14dp"
-            android:text="@string/btn_check_update"
-            android:textAllCaps="false"
-            android:textColor="#FFFFFFFF"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnResetCamera"
+                android:layout_width="wrap_content"
+                android:layout_height="38dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_hud_button_secondary"
+                android:minWidth="70dp"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="@string/btn_reset_cam"
+                android:textAllCaps="false"
+                android:textColor="#FFFFFFFF"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btnCheckUpdate"
+                android:layout_width="wrap_content"
+                android:layout_height="38dp"
+                android:background="@drawable/bg_hud_button"
+                android:minWidth="105dp"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:text="@string/btn_check_update"
+                android:textAllCaps="false"
+                android:textColor="#FFFFFFFF"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
 
         <LinearLayout
             android:id="@+id/updateStatusCard"
@@ -137,20 +175,113 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Label nota ujian Fasa 1 di bawah tengah -->
+    <!-- D-Pad kiri bawah gaya Minecraft PE (besar & mesra jari budak) -->
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|start"
+        android:layout_marginStart="18dp"
+        android:layout_marginBottom="18dp"
+        android:gravity="center"
+        android:orientation="vertical">
+
+        <Button
+            android:id="@+id/btnMoveForward"
+            android:layout_width="60dp"
+            android:layout_height="60dp"
+            android:background="@drawable/bg_control_btn"
+            android:text="▲"
+            android:textColor="#FFFFFFFF"
+            android:textSize="22sp" />
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="4dp"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnMoveLeft"
+                android:layout_width="60dp"
+                android:layout_height="60dp"
+                android:background="@drawable/bg_control_btn"
+                android:text="◀"
+                android:textColor="#FFFFFFFF"
+                android:textSize="22sp" />
+
+            <View
+                android:layout_width="56dp"
+                android:layout_height="56dp" />
+
+            <Button
+                android:id="@+id/btnMoveRight"
+                android:layout_width="60dp"
+                android:layout_height="60dp"
+                android:background="@drawable/bg_control_btn"
+                android:text="▶"
+                android:textColor="#FFFFFFFF"
+                android:textSize="22sp" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/btnMoveBack"
+            android:layout_width="60dp"
+            android:layout_height="60dp"
+            android:background="@drawable/bg_control_btn"
+            android:text="▼"
+            android:textColor="#FFFFFFFF"
+            android:textSize="22sp" />
+    </LinearLayout>
+
+    <!-- Kawalan terbang naik/turun kanan bawah -->
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="20dp"
+        android:layout_marginBottom="26dp"
+        android:orientation="vertical">
+
+        <Button
+            android:id="@+id/btnFlyUp"
+            android:layout_width="64dp"
+            android:layout_height="64dp"
+            android:background="@drawable/bg_control_btn"
+            android:text="NAIK"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFFFF"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/btnFlyDown"
+            android:layout_width="64dp"
+            android:layout_height="64dp"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_control_btn"
+            android:text="TURUN"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFFFF"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- Nota panduan kecil di bawah tengah -->
     <TextView
         android:id="@+id/tvPhaseHint"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|center_horizontal"
-        android:layout_marginBottom="12dp"
+        android:layout_marginBottom="10dp"
         android:background="@drawable/bg_hud_panel"
-        android:paddingStart="12dp"
-        android:paddingTop="6dp"
-        android:paddingEnd="12dp"
-        android:paddingBottom="6dp"
-        android:text="Fasa 1: Ujian Enjin C++17 &amp; OpenGL ES 2.0 (Kiub Voxel)"
+        android:paddingStart="10dp"
+        android:paddingTop="4dp"
+        android:paddingEnd="10dp"
+        android:paddingBottom="4dp"
+        android:text="Fasa 2: Seret skrin pusing kamera | D-Pad jalan | Naik/Turun terbang"
         android:textColor="#FFE3F2FD"
-        android:textSize="12sp" />
+        android:textSize="11sp" />
 
 </FrameLayout>

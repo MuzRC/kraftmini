@@ -12,6 +12,13 @@ object NativeBridge {
     external fun nativeOnPause()
     external fun nativeOnResume()
     external fun nativeOnDestroy()
+
+    external fun nativeUploadTextureAtlas(rgba: ByteArray, width: Int, height: Int)
+    external fun nativeSetMoveInput(forward: Float, strafe: Float, vertical: Float)
+    external fun nativeAddLookDelta(deltaYaw: Float, deltaPitch: Float)
+    external fun nativeResetCamera()
+
     external fun nativeGetGpuInfo(): String
     external fun nativeGetFps(): Float
+    external fun nativeGetPlayerPos(): String
 }

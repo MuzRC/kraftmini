@@ -8,6 +8,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 add_library(kraftmini SHARED
     jni/NativeEntry.cpp
     core/Engine.cpp
+    render/Camera.cpp
     render/GlRenderer.cpp
 )
 

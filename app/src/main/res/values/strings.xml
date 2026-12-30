@@ -2,6 +2,7 @@
 <resources>
     <string name="app_name">KraftMini</string>
     <string name="btn_check_update">Kemas Kini</string>
+    <string name="btn_reset_cam">Reset</string>
     <string name="btn_cancel">Batal</string>
     <string name="btn_install_now">Pasang Sekarang</string>
 </resources>

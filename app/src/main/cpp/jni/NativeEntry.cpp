@@ -1,4 +1,5 @@
 #include <jni.h>
+#include <cstdint>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -6,14 +7,20 @@
 #include "core/Engine.h"
 
 namespace {
-std::mutex gEngineMutex;
-std::unique_ptr<km::Engine> gEngine;
+std::mutex gLifecycleMutex;
+std::shared_ptr<km::Engine> gEngine;
 
-km::Engine* ensureEngineLocked() {
+std::shared_ptr<km::Engine> getEngine() {
+    std::lock_guard<std::mutex> lock(gLifecycleMutex);
+    return gEngine;
+}
+
+std::shared_ptr<km::Engine> ensureEngine() {
+    std::lock_guard<std::mutex> lock(gLifecycleMutex);
     if (!gEngine) {
-        gEngine = std::make_unique<km::Engine>();
+        gEngine = std::make_shared<km::Engine>();
     }
-    return gEngine.get();
+    return gEngine;
 }
 } // namespace
 
@@ -21,70 +28,109 @@ extern "C" {
 
 JNIEXPORT void JNICALL
 Java_com_muz_kraftmini_NativeBridge_nativeInit(JNIEnv*, jobject) {
-    std::lock_guard<std::mutex> lock(gEngineMutex);
-    ensureEngineLocked();
+    ensureEngine();
 }
 
 JNIEXPORT void JNICALL
 Java_com_muz_kraftmini_NativeBridge_nativeOnSurfaceCreated(JNIEnv*, jobject) {
-    std::lock_guard<std::mutex> lock(gEngineMutex);
-    ensureEngineLocked()->onSurfaceCreated();
+    ensureEngine()->onSurfaceCreated();
 }
 
 JNIEXPORT void JNICALL
 Java_com_muz_kraftmini_NativeBridge_nativeOnSurfaceChanged(JNIEnv*, jobject, jint width, jint height) {
-    std::lock_guard<std::mutex> lock(gEngineMutex);
-    if (gEngine) {
-        gEngine->onSurfaceChanged(width, height);
+    if (auto eng = getEngine()) {
+        eng->onSurfaceChanged(width, height);
     }
 }
 
 JNIEXPORT void JNICALL
 Java_com_muz_kraftmini_NativeBridge_nativeOnDrawFrame(JNIEnv*, jobject) {
-    std::lock_guard<std::mutex> lock(gEngineMutex);
-    if (gEngine) {
-        gEngine->onDrawFrame();
+    if (auto eng = getEngine()) {
+        eng->onDrawFrame();
     }
 }
 
 JNIEXPORT void JNICALL
 Java_com_muz_kraftmini_NativeBridge_nativeOnPause(JNIEnv*, jobject) {
-    std::lock_guard<std::mutex> lock(gEngineMutex);
-    if (gEngine) {
-        gEngine->onPause();
+    if (auto eng = getEngine()) {
+        eng->onPause();
     }
 }
 
 JNIEXPORT void JNICALL
 Java_com_muz_kraftmini_NativeBridge_nativeOnResume(JNIEnv*, jobject) {
-    std::lock_guard<std::mutex> lock(gEngineMutex);
-    if (gEngine) {
-        gEngine->onResume();
+    if (auto eng = getEngine()) {
+        eng->onResume();
     }
 }
 
 JNIEXPORT void JNICALL
 Java_com_muz_kraftmini_NativeBridge_nativeOnDestroy(JNIEnv*, jobject) {
-    std::lock_guard<std::mutex> lock(gEngineMutex);
+    std::lock_guard<std::mutex> lock(gLifecycleMutex);
     gEngine.reset();
+}
+
+JNIEXPORT void JNICALL
+Java_com_muz_kraftmini_NativeBridge_nativeUploadTextureAtlas(
+    JNIEnv* env, jobject, jbyteArray rgbaArray, jint width, jint height
+) {
+    auto eng = getEngine();
+    if (!eng || !rgbaArray || width <= 0 || height <= 0) return;
+
+    jbyte* bytes = env->GetByteArrayElements(rgbaArray, nullptr);
+    if (bytes) {
+        eng->uploadTextureAtlas(reinterpret_cast<const uint8_t*>(bytes), width, height);
+        env->ReleaseByteArrayElements(rgbaArray, bytes, JNI_ABORT);
+    }
+}
+
+JNIEXPORT void JNICALL
+Java_com_muz_kraftmini_NativeBridge_nativeSetMoveInput(
+    JNIEnv*, jobject, jfloat forward, jfloat strafe, jfloat vertical
+) {
+    if (auto eng = getEngine()) {
+        eng->setMoveInput(forward, strafe, vertical);
+    }
+}
+
+JNIEXPORT void JNICALL
+Java_com_muz_kraftmini_NativeBridge_nativeAddLookDelta(
+    JNIEnv*, jobject, jfloat deltaYaw, jfloat deltaPitch
+) {
+    if (auto eng = getEngine()) {
+        eng->addLookDelta(deltaYaw, deltaPitch);
+    }
+}
+
+JNIEXPORT void JNICALL
+Java_com_muz_kraftmini_NativeBridge_nativeResetCamera(JNIEnv*, jobject) {
+    if (auto eng = getEngine()) {
+        eng->resetCamera();
+    }
 }
 
 JNIEXPORT jstring JNICALL
 Java_com_muz_kraftmini_NativeBridge_nativeGetGpuInfo(JNIEnv* env, jobject) {
     std::string info = "Tidak diketahui";
-    {
-        std::lock_guard<std::mutex> lock(gEngineMutex);
-        if (gEngine) {
-            info = gEngine->gpuInfo();
-        }
+    if (auto eng = getEngine()) {
+        info = eng->gpuInfo();
     }
     return env->NewStringUTF(info.c_str());
 }
 
 JNIEXPORT jfloat JNICALL
 Java_com_muz_kraftmini_NativeBridge_nativeGetFps(JNIEnv*, jobject) {
-    std::lock_guard<std::mutex> lock(gEngineMutex);
-    return gEngine ? gEngine->fps() : 0.0f;
+    auto eng = getEngine();
+    return eng ? eng->fps() : 0.0f;
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_muz_kraftmini_NativeBridge_nativeGetPlayerPos(JNIEnv* env, jobject) {
+    std::string pos = "XYZ: 0.0, 0.0, 0.0";
+    if (auto eng = getEngine()) {
+        pos = eng->playerPosString();
+    }
+    return env->NewStringUTF(pos.c_str());
 }
 
 } // extern "C"

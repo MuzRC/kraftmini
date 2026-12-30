@@ -11,20 +11,50 @@ Grafik       : OpenGL ES 2.0 (0x00020000, depth 16-bit untuk GPU Mali-400/450)
 Lapisan UI   : Kotlin nipis + Android XML View klasik (ringan & jimat RAM)
 ========================================================================
 
-[STATUS FASA SEMASA]
-- Fasa 1 / 10 : SIAP DIJANA (Menunggu ujian binaan GitHub Actions & pasang di tablet)
-  Fokus Fasa 1:
-  1. Tapak Gradle + CMake dual-ABI + GitHub Actions CI/CD auto-sign & publish Releases.
-  2. Teras enjin C++17 & OpenGL ES 2.0: langit biru siang + kiub voxel 3D berputar
-     (depth test + backface culling) + diagnostik FPS, GPU & ABI pada skrin.
-  3. Sistem kemas kini manual ke MuzRC/kraftmini Releases:
-     - Semakan versi JSON ringan tanpa pustaka luar (HttpURLConnection).
-     - Muat turun latar belakang melalui Foreground Service + Partial WakeLock
-       (tahan skrin padam pada Android 8).
-     - Auto-pasang melalui FileProvider + semakan REQUEST_INSTALL_PACKAGES,
-       menjeda thread OpenGL ES 2.0 dahulu sebelum buka pemasang agar tidak beku.
+[REKOD KEMAJUAN FASA]
+- [SELESAI] Fasa 1 / 10 : Tapak Gradle/CMake dual-ABI, GitHub Actions auto-sign &
+                          publish Releases, GLES2 kiub ujian, & kemas kini manual
+                          tahan skrin padam (Foreground Service + no-freeze install).
+- [SEMASA ] Fasa 2 / 10 : SIAP DIJANA (Menunggu push & ujian APK v0.2.x di tablet)
+  Perubahan Utama Fasa 2:
+  1. Atlas Tekstur Tunggal 256x256 (assets/textures/atlas.png) dengan 16 jubin
+     piksel 16x16 klasik (rumput atas/sisi, tanah, batu, cobblestone, papan,
+     balak sisi/atas, daun, pasir, bata, kaca lutsinar, air, bedrock, emas,
+     bijih berlian) dimuat melalui BitmapFactory (tanpa pustaka C++ tambahan)
+     dan dirender dengan penapis GL_NEAREST tajam + padding UV elak bocor GPU Mali.
+  2. Kamera 3D Orang Pertama (render/Camera.h/.cpp) dengan yaw/pitch dan
+     gerakan terbang bebas atas paksi mendatar XZ + paksi menegak Y.
+  3. Pulau Diorama Ujian Voxel (13x10x13) dengan face culling + pencahayaan arah
+     muka (atas cerah, sisi sederhana, bawah gelap) + pemisahan blok legap/lutsinar.
+  4. Kawalan Sentuh Mesra Budak gaya MCPE:
+     - D-Pad 4 arah besar di kiri bawah + butang NAIK/TURUN di kanan bawah.
+     - Multi-sentuh: boleh tekan D-Pad sambil seret skrin untuk pusing kamera.
+     - Tanda sasar (+), paparan koordinat XYZ langsung, dan butang Reset kamera.
+  5. Aliran kerja GitHub Actions dinaikkan ke v0.2.<run_number> supaya fungsi
+     kemas kini manual dari Fasa 1 boleh terus mengesan & memasang Fasa 2.
 
-[STRUKTUR FAIL FASA 1]
+[FAIL DITAMBAH / DIKEMASKINI DALAM FASA 2]
+(Fail Fasa 1 yang tidak berubah tidak disertakan semula dalam ZIP Fasa 2)
+* DIKEMASKINI: .github/workflows/build-apk.yml
+* BARU       : app/src/main/assets/textures/atlas.png
+* BARU       : app/src/main/res/drawable/bg_control_btn.xml
+* DIKEMASKINI: app/src/main/res/values/strings.xml
+* DIKEMASKINI: app/src/main/res/layout/activity_main.xml
+* BARU       : app/src/main/java/com/muz/kraftmini/AssetTextureLoader.kt
+* DIKEMASKINI: app/src/main/java/com/muz/kraftmini/NativeBridge.kt
+* DIKEMASKINI: app/src/main/java/com/muz/kraftmini/VoxelSurfaceView.kt
+* DIKEMASKINI: app/src/main/java/com/muz/kraftmini/MainActivity.kt
+* DIKEMASKINI: app/src/main/cpp/CMakeLists.txt
+* BARU       : app/src/main/cpp/render/Camera.h
+* BARU       : app/src/main/cpp/render/Camera.cpp
+* DIKEMASKINI: app/src/main/cpp/render/GlRenderer.h
+* DIKEMASKINI: app/src/main/cpp/render/GlRenderer.cpp
+* DIKEMASKINI: app/src/main/cpp/core/Engine.h
+* DIKEMASKINI: app/src/main/cpp/core/Engine.cpp
+* DIKEMASKINI: app/src/main/cpp/jni/NativeEntry.cpp
+* DIKEMASKINI: docs/handoff.txt
+
+[STRUKTUR FAIL PENUH KUMULATIF (FASA 1 + FASA 2)]
 .github/workflows/build-apk.yml
 .gitignore
 build.gradle.kts
@@ -34,14 +64,17 @@ docs/handoff.txt
 app/build.gradle.kts
 app/proguard-rules.pro
 app/src/main/AndroidManifest.xml
+app/src/main/assets/textures/atlas.png
 app/src/main/res/xml/file_paths.xml
 app/src/main/res/values/strings.xml
 app/src/main/res/values/styles.xml
 app/src/main/res/drawable/bg_hud_panel.xml
 app/src/main/res/drawable/bg_hud_button.xml
 app/src/main/res/drawable/bg_hud_button_secondary.xml
+app/src/main/res/drawable/bg_control_btn.xml
 app/src/main/res/layout/activity_main.xml
 app/src/main/res/mipmap-{mdpi,hdpi,xhdpi,xxhdpi}/ic_launcher.png
+app/src/main/java/com/muz/kraftmini/AssetTextureLoader.kt
 app/src/main/java/com/muz/kraftmini/MainActivity.kt
 app/src/main/java/com/muz/kraftmini/NativeBridge.kt
 app/src/main/java/com/muz/kraftmini/VoxelSurfaceView.kt
@@ -54,19 +87,19 @@ app/src/main/cpp/CMakeLists.txt
 app/src/main/cpp/core/AndroidLog.h
 app/src/main/cpp/core/Engine.h
 app/src/main/cpp/core/Engine.cpp
+app/src/main/cpp/render/Camera.h
+app/src/main/cpp/render/Camera.cpp
 app/src/main/cpp/render/GlRenderer.h
 app/src/main/cpp/render/GlRenderer.cpp
 app/src/main/cpp/jni/NativeEntry.cpp
 
-[SEMAKAN SEBELUM KE FASA 2]
-1. Pastikan GitHub Actions berjaya bina dan terbit KraftMini-v0.1.x.apk di Releases.
-2. Pasang APK di tablet Android 8 dan catat:
-   - Nilai FPS (sasaran 30-60 FPS)
-   - Teks GPU & ABI yang dipaparkan di penjuru kiri atas
-   - Kiub voxel 3D berpusing lancar dengan warna rumput/tanah tanpa kelipan
-   - Butang "Kemas Kini" bertindak balas tanpa ralat / crash
+[SEMAKAN UJIAN FASA 2 DI TABLET ANDROID 8]
+1. Boleh uji butang "Kemas Kini" terus dari APK Fasa 1 (v0.1.x -> v0.2.x).
+2. Tekstur rumput, pokok, pondok bata, kaca lutsinar & kolam air kelihatan tajam.
+3. Seret skrin pusing pandangan lancar sambil tahan butang D-Pad kiri.
+4. Butang NAIK/TURUN dan Reset kamera berfungsi normal; FPS kekal lancar.
 
-[PELAN FASA SETERUSNYA (FASA 2 / 10)]
-- Kamera orang pertama 3D (yaw/pitch) + kawalan sentuh D-Pad mesra budak & seret pandang.
-- Pemuat atlas tekstur PNG tunggal (16x16 per muka blok, GL_NEAREST tajam) daripada assets/.
-- Tambah blok ujian bertekstur sebenar (rumput, tanah, batu, kayu, kaca) tanpa ubah tapak updater.
+[PELAN FASA SETERUSNYA (FASA 3 / 10)]
+- Sistem Chunk modular (16x128x16, 1 bait setiap blok uint8_t = 32 KB/chunk).
+- BlockRegistry pusat & ChunkMesher dengan face culling merentas sempadan chunk.
+- Hamparan multi-chunk 5x5 sebagai tapak dunia besar sebelum penjana bukit/gua Fasa 4.

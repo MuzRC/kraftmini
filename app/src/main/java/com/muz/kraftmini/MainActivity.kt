@@ -1,11 +1,13 @@
 package com.muz.kraftmini
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
@@ -30,12 +32,21 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvFps: TextView
     private lateinit var tvDeviceInfo: TextView
 
+    private lateinit var btnResetCamera: Button
     private lateinit var btnCheckUpdate: Button
     private lateinit var updateStatusCard: LinearLayout
     private lateinit var tvUpdateStatus: TextView
     private lateinit var progressUpdate: ProgressBar
     private lateinit var btnUpdateAction: Button
     private lateinit var btnUpdateCancel: Button
+
+    // Status kawalan sentuh D-Pad & terbang
+    private var holdForward = false
+    private var holdBack = false
+    private var holdLeft = false
+    private var holdRight = false
+    private var holdUp = false
+    private var holdDown = false
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var pendingAutoInstallFile: File? = null
@@ -57,6 +68,7 @@ class MainActivity : AppCompatActivity() {
         tvFps = findViewById(R.id.tvFps)
         tvDeviceInfo = findViewById(R.id.tvDeviceInfo)
 
+        btnResetCamera = findViewById(R.id.btnResetCamera)
         btnCheckUpdate = findViewById(R.id.btnCheckUpdate)
         updateStatusCard = findViewById(R.id.updateStatusCard)
         tvUpdateStatus = findViewById(R.id.tvUpdateStatus)
@@ -68,10 +80,16 @@ class MainActivity : AppCompatActivity() {
         tvTitleVersion.text = "KraftMini v${BuildConfig.VERSION_NAME} (ABI: $primaryAbi)"
 
         surfaceView.statsListener = object : VoxelSurfaceView.StatsListener {
-            override fun onStatsUpdated(fps: Float, gpuInfo: String) {
-                tvFps.text = String.format(Locale.US, "FPS: %.1f", fps)
+            override fun onStatsUpdated(fps: Float, posText: String, gpuInfo: String) {
+                tvFps.text = String.format(Locale.US, "FPS: %.1f | %s", fps, posText)
                 tvDeviceInfo.text = "Android ${Build.VERSION.RELEASE} | $gpuInfo"
             }
+        }
+
+        setupMovementControls()
+
+        btnResetCamera.setOnClickListener {
+            NativeBridge.nativeResetCamera()
         }
 
         btnCheckUpdate.setOnClickListener {
@@ -104,6 +122,54 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    @SuppressLint("ClickableViewAccessibility")
+    private fun setupMovementControls() {
+        bindHoldButton(findViewById(R.id.btnMoveForward)) { holdForward = it }
+        bindHoldButton(findViewById(R.id.btnMoveBack)) { holdBack = it }
+        bindHoldButton(findViewById(R.id.btnMoveLeft)) { holdLeft = it }
+        bindHoldButton(findViewById(R.id.btnMoveRight)) { holdRight = it }
+        bindHoldButton(findViewById(R.id.btnFlyUp)) { holdUp = it }
+        bindHoldButton(findViewById(R.id.btnFlyDown)) { holdDown = it }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun bindHoldButton(button: View, onStateChange: (Boolean) -> Unit) {
+        button.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    view.isPressed = true
+                    onStateChange(true)
+                    pushMoveInputToNative()
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    view.isPressed = false
+                    onStateChange(false)
+                    pushMoveInputToNative()
+                    true
+                }
+                else -> true
+            }
+        }
+    }
+
+    private fun pushMoveInputToNative() {
+        val forward = (if (holdForward) 1f else 0f) - (if (holdBack) 1f else 0f)
+        val strafe = (if (holdRight) 1f else 0f) - (if (holdLeft) 1f else 0f)
+        val vertical = (if (holdUp) 1f else 0f) - (if (holdDown) 1f else 0f)
+        NativeBridge.nativeSetMoveInput(forward, strafe, vertical)
+    }
+
+    private fun clearAllMoveInputs() {
+        holdForward = false
+        holdBack = false
+        holdLeft = false
+        holdRight = false
+        holdUp = false
+        holdDown = false
+        NativeBridge.nativeSetMoveInput(0f, 0f, 0f)
+    }
+
     override fun onStart() {
         super.onStart()
         UpdateBus.subscribe(updateListener)
@@ -130,6 +196,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
+        clearAllMoveInputs()
         surfaceView.onPause()
         super.onPause()
     }
@@ -231,10 +298,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /**
-     * Jeda thread OpenGL ES 2.0 dahulu sebelum buka pemasang sistem Android
-     * supaya tablet Android 8 tidak membeku apabila tetingkap pemasangan muncul.
-     */
     private fun triggerSafeApkInstall(apkFile: File) {
         if (!ApkInstaller.canInstallPackages(this)) {
             pendingAutoInstallFile = apkFile
