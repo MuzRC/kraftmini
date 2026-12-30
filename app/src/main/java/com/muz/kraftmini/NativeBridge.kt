@@ -17,6 +17,7 @@ object NativeBridge {
     external fun nativeSetMoveInput(forward: Float, strafe: Float, vertical: Float)
     external fun nativeAddLookDelta(deltaYaw: Float, deltaPitch: Float)
     external fun nativeResetCamera()
+    external fun nativeSetRenderDistance(radiusChunks: Int)
 
     external fun nativeGetGpuInfo(): String
     external fun nativeGetFps(): Float

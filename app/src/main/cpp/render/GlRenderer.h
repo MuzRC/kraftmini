@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 namespace km {
 
@@ -26,6 +27,7 @@ public:
     bool init();
     void resize(int width, int height);
     bool uploadTextureAtlas(const uint8_t* rgbaPixels, int width, int height);
+    void setFogRange(float fogNear, float fogFar);
 
     void uploadChunkMesh(const ChunkMeshData& meshData);
     void removeChunkMesh(int64_t chunkKey);
@@ -76,8 +78,11 @@ private:
     GLint uniAtlas_ = -1;
 
     std::unordered_map<int64_t, ChunkGpuEntry> chunkMeshes_;
+    std::vector<const ChunkGpuEntry*> visibleScratch_;
     RenderStats lastStats_{};
 
+    float fogNear_ = 34.0f;
+    float fogFar_ = 62.0f;
     int viewportW_ = 1;
     int viewportH_ = 1;
     std::string gpuInfo_ = "GLES2 belum sedia";

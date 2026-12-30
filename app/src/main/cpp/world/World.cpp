@@ -4,192 +4,294 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdlib>
+#include <vector>
 
 namespace km {
-
-namespace {
-constexpr int kSeaLevel = 26;
-
-int terrainHeightAt(int wx, int wz) {
-    const float fx = static_cast<float>(wx);
-    const float fz = static_cast<float>(wz);
-
-    // Gelombang bukit berbilang frekuensi sementara sebelum penjana FastNoiseLite Fasa 4
-    const float h1 = std::sin(fx * 0.055f) * std::cos(fz * 0.055f) * 8.5f;
-    const float h2 = std::sin((fx + fz) * 0.095f) * 3.5f;
-    const float h3 = std::cos((fx * 0.14f) - (fz * 0.11f)) * 2.0f;
-
-    // Ratakan sedikit kawasan tengah berhampiran (0,0) untuk dataran ujian
-    const float distCenter = std::sqrt(fx * fx + fz * fz);
-    const float centerBlend = std::clamp((distCenter - 6.0f) / 14.0f, 0.0f, 1.0f);
-
-    const float base = 29.0f + (h1 + h2 + h3) * (0.25f + 0.75f * centerBlend);
-    return std::clamp(static_cast<int>(std::round(base)), 6, 90);
-}
-} // namespace
 
 int World::floorDiv16(int v) {
     return (v >= 0) ? (v >> 4) : ((v - 15) >> 4);
 }
 
 int World::floorMod16(int v) {
-    const int r = v & 15;
-    return r;
+    return v & 15;
 }
 
-uint32_t World::hash2D(int x, int z) {
-    uint32_t h = static_cast<uint32_t>(x) * 374761393u + static_cast<uint32_t>(z) * 668265263u;
-    h = (h ^ (h >> 13)) * 1274126177u;
-    return h ^ (h >> 16);
+World::World(uint32_t seed)
+    : generator_(seed) {
+    workerThread_ = std::thread(&World::workerLoop, this);
+    KM_LOGI("World Fasa 4 dimulakan (seed=%u, RD=%d)", seed, renderDistance_);
 }
 
-void World::clear() {
+World::~World() {
+    {
+        std::lock_guard<std::mutex> lock(queueMutex_);
+        stopWorker_ = true;
+        genQueue_.clear();
+    }
+    queueCv_.notify_all();
+    if (workerThread_.joinable()) {
+        workerThread_.join();
+    }
     chunks_.clear();
+    KM_LOGI("World Fasa 4 ditamatkan dengan bersih");
 }
 
-void World::generateInitialGrid(int radiusChunks) {
-    chunks_.clear();
+void World::setRenderDistance(int radiusChunks) {
+    const int clamped = std::clamp(radiusChunks, 3, 6);
+    if (clamped != renderDistance_) {
+        renderDistance_ = clamped;
+        needsRescan_ = true;
+        KM_LOGI("Jarak pandangan dikemas kini kepada %d chunk", renderDistance_);
+    }
+}
 
-    // Pas 1: Jana rupa bumi asas untuk semua chunk dalam grid (contoh 5x5 = radius 2)
-    for (int cz = -radiusChunks; cz <= radiusChunks; ++cz) {
-        for (int cx = -radiusChunks; cx <= radiusChunks; ++cx) {
+void World::primeSpawnArea(int centerCx, int centerCz) {
+    // Jana 3x3 chunk teras secara terus semasa mula supaya pemain terus nampak tanah
+    for (int dz = -1; dz <= 1; ++dz) {
+        for (int dx = -1; dx <= 1; ++dx) {
+            const int cx = centerCx + dx;
+            const int cz = centerCz + dz;
+            const int64_t key = packChunkKey(cx, cz);
+            if (chunks_.find(key) != chunks_.end()) {
+                continue;
+            }
             auto chunk = std::make_unique<Chunk>(cx, cz);
-            populateChunkTerrain(*chunk);
-            chunks_[chunk->key()] = std::move(chunk);
+            generator_.generateChunk(*chunk);
+            chunk->markDirty();
+            chunks_[key] = std::move(chunk);
+        }
+    }
+    needsRescan_ = true;
+}
+
+void World::workerLoop() {
+    while (true) {
+        std::pair<int, int> task{};
+        {
+            std::unique_lock<std::mutex> lock(queueMutex_);
+            queueCv_.wait(lock, [this]() {
+                return stopWorker_ || !genQueue_.empty();
+            });
+            if (stopWorker_) {
+                break;
+            }
+            task = genQueue_.front();
+            genQueue_.pop_front();
+            pendingGenCount_.store(static_cast<int>(genQueue_.size()));
+        }
+
+        auto chunk = std::make_unique<Chunk>(task.first, task.second);
+        generator_.generateChunk(*chunk);
+        chunk->markDirty();
+
+        {
+            std::lock_guard<std::mutex> lock(queueMutex_);
+            if (!stopWorker_) {
+                readyChunks_.push_back(std::move(chunk));
+            }
+        }
+    }
+}
+
+void World::enqueueMissingChunks(int centerCx, int centerCz) {
+    struct Candidate {
+        int cx;
+        int cz;
+        int distSq;
+    };
+
+    const int rd = renderDistance_;
+    const int maxDistSq = rd * rd + 2;
+    std::vector<Candidate> missing;
+    missing.reserve(static_cast<size_t>((rd * 2 + 1) * (rd * 2 + 1)));
+
+    std::lock_guard<std::mutex> lock(queueMutex_);
+
+    // Buang tugasan tertunda dalam barisan yang sudah terlalu jauh dari pemain
+    std::deque<std::pair<int, int>> filtered;
+    const int keepDistSq = (rd + 1) * (rd + 1) + 2;
+    for (const auto& item : genQueue_) {
+        const int dx = item.first - centerCx;
+        const int dz = item.second - centerCz;
+        if (dx * dx + dz * dz <= keepDistSq) {
+            filtered.push_back(item);
+        } else {
+            inFlightKeys_.erase(packChunkKey(item.first, item.second));
+        }
+    }
+    genQueue_.swap(filtered);
+
+    for (int dz = -rd; dz <= rd; ++dz) {
+        for (int dx = -rd; dx <= rd; ++dx) {
+            const int d2 = dx * dx + dz * dz;
+            if (d2 > maxDistSq) continue;
+
+            const int cx = centerCx + dx;
+            const int cz = centerCz + dz;
+            const int64_t key = packChunkKey(cx, cz);
+            if (chunks_.find(key) != chunks_.end()) continue;
+            if (inFlightKeys_.find(key) != inFlightKeys_.end()) continue;
+
+            missing.push_back({cx, cz, d2});
         }
     }
 
-    // Pas 2: Tanam pokok oak merentas sempadan chunk (daun boleh masuk chunk jiran dengan lancar)
-    const int minW = (-radiusChunks) * kChunkSizeX + 3;
-    const int maxW = (radiusChunks + 1) * kChunkSizeX - 4;
-    for (int wz = minW; wz <= maxW; wz += 4) {
-        for (int wx = minW; wx <= maxW; wx += 4) {
-            // Elak pokok bertindih dengan pondok tengah
-            if (wx >= -6 && wx <= 10 && wz >= -6 && wz <= 10) {
-                continue;
-            }
-            const uint32_t h = hash2D(wx, wz);
-            if ((h % 11u) != 0u) {
-                continue;
-            }
-            const int jx = wx + static_cast<int>((h >> 4) % 3u) - 1;
-            const int jz = wz + static_cast<int>((h >> 8) % 3u) - 1;
-            const int topY = terrainHeightAt(jx, jz);
-            if (topY > kSeaLevel + 1 && getBlockWorld(jx, topY, jz) == BLK_GRASS) {
-                placeTreeWorld(jx, topY + 1, jz);
-            }
+    if (!missing.empty()) {
+        std::sort(missing.begin(), missing.end(), [](const Candidate& a, const Candidate& b) {
+            return a.distSq < b.distSq;
+        });
+        for (const auto& c : missing) {
+            const int64_t key = packChunkKey(c.cx, c.cz);
+            inFlightKeys_.insert(key);
+            genQueue_.emplace_back(c.cx, c.cz);
+        }
+        pendingGenCount_.store(static_cast<int>(genQueue_.size()));
+        queueCv_.notify_one();
+    } else {
+        pendingGenCount_.store(static_cast<int>(genQueue_.size()));
+    }
+}
+
+void World::unloadFarChunks(
+    int centerCx,
+    int centerCz,
+    const std::function<void(int64_t)>& onChunkUnloaded
+) {
+    const int unloadRadius = renderDistance_ + 1;
+    const int maxKeepSq = unloadRadius * unloadRadius + 3;
+
+    std::vector<int64_t> toRemove;
+    for (const auto& kv : chunks_) {
+        const Chunk& c = *kv.second;
+        const int dx = c.cx() - centerCx;
+        const int dz = c.cz() - centerCz;
+        if (dx * dx + dz * dz > maxKeepSq) {
+            toRemove.push_back(kv.first);
         }
     }
 
-    // Pas 3: Bina mercu tanda pondok ujian berhampiran pusat dunia
-    buildSpawnLandmark();
-    markAllChunksDirty();
+    for (int64_t key : toRemove) {
+        chunks_.erase(key);
+        if (onChunkUnloaded) {
+            onChunkUnloaded(key);
+        }
+    }
+}
 
-    KM_LOGI(
-        "World Fasa 3 siap: %d chunk aktif (%d KB memori blok mentah)",
-        activeChunkCount(), chunkMemoryKB()
+void World::integrateReadyChunks(int centerCx, int centerCz, int maxPerFrame) {
+    const int maxKeepSq = (renderDistance_ + 1) * (renderDistance_ + 1) + 3;
+
+    for (int i = 0; i < maxPerFrame; ++i) {
+        std::unique_ptr<Chunk> ready;
+        {
+            std::lock_guard<std::mutex> lock(queueMutex_);
+            if (readyChunks_.empty()) {
+                break;
+            }
+            ready = std::move(readyChunks_.front());
+            readyChunks_.pop_front();
+            inFlightKeys_.erase(ready->key());
+        }
+
+        const int cx = ready->cx();
+        const int cz = ready->cz();
+        const int dx = cx - centerCx;
+        const int dz = cz - centerCz;
+        if (dx * dx + dz * dz > maxKeepSq) {
+            // Pemain sudah terbang jauh sebelum chunk sempat siap; lepaskan RAM terus
+            continue;
+        }
+
+        const int64_t key = ready->key();
+        ready->markDirty();
+        chunks_[key] = std::move(ready);
+
+        // Tandakan 4 chunk jiran supaya muka sempadan disemak semula (hilang dinding celah)
+        if (Chunk* n = findChunk(cx + 1, cz)) n->markDirty();
+        if (Chunk* n = findChunk(cx - 1, cz)) n->markDirty();
+        if (Chunk* n = findChunk(cx, cz + 1)) n->markDirty();
+        if (Chunk* n = findChunk(cx, cz - 1)) n->markDirty();
+    }
+}
+
+void World::updateStreaming(
+    float playerX,
+    float playerZ,
+    const std::function<void(const ChunkMeshData&)>& onMeshReady,
+    const std::function<void(int64_t)>& onChunkUnloaded
+) {
+    const int pcx = floorDiv16(static_cast<int>(std::floor(playerX)));
+    const int pcz = floorDiv16(static_cast<int>(std::floor(playerZ)));
+
+    if (pcx != lastPlayerCx_ || pcz != lastPlayerCz_ || needsRescan_) {
+        lastPlayerCx_ = pcx;
+        lastPlayerCz_ = pcz;
+        needsRescan_ = false;
+        unloadFarChunks(pcx, pcz, onChunkUnloaded);
+        enqueueMissingChunks(pcx, pcz);
+    }
+
+    // Terima sehingga 3 chunk siap dari worker per bingkai
+    integrateReadyChunks(pcx, pcz, 3);
+
+    // Bina semula sehingga 2 mesh chunk paling dekat per bingkai supaya FPS kekal licin
+    rebuildImmediateBudget(playerX, playerZ, 2, onMeshReady);
+}
+
+void World::rebuildImmediateBudget(
+    float playerX,
+    float playerZ,
+    int maxChunks,
+    const std::function<void(const ChunkMeshData&)>& onMeshReady
+) {
+    if (maxChunks <= 0) return;
+
+    const int pcx = floorDiv16(static_cast<int>(std::floor(playerX)));
+    const int pcz = floorDiv16(static_cast<int>(std::floor(playerZ)));
+
+    struct DirtyRef {
+        Chunk* chunk;
+        int distSq;
+    };
+    std::vector<DirtyRef> dirtyList;
+    dirtyList.reserve(16);
+
+    for (auto& kv : chunks_) {
+        Chunk* c = kv.second.get();
+        if (!c->isDirty()) continue;
+        const int dx = c->cx() - pcx;
+        const int dz = c->cz() - pcz;
+        dirtyList.push_back({c, dx * dx + dz * dz});
+    }
+
+    if (dirtyList.empty()) {
+        return;
+    }
+
+    const int count = std::min(maxChunks, static_cast<int>(dirtyList.size()));
+    std::partial_sort(
+        dirtyList.begin(),
+        dirtyList.begin() + count,
+        dirtyList.end(),
+        [](const DirtyRef& a, const DirtyRef& b) {
+            return a.distSq < b.distSq;
+        }
     );
-}
 
-void World::populateChunkTerrain(Chunk& chunk) {
-    const int originX = chunk.worldOriginX();
-    const int originZ = chunk.worldOriginZ();
+    for (int i = 0; i < count; ++i) {
+        Chunk& chunk = *dirtyList[i].chunk;
+        ChunkNeighbors nb;
+        nb.posX = findChunk(chunk.cx() + 1, chunk.cz());
+        nb.negX = findChunk(chunk.cx() - 1, chunk.cz());
+        nb.posZ = findChunk(chunk.cx(), chunk.cz() + 1);
+        nb.negZ = findChunk(chunk.cx(), chunk.cz() - 1);
 
-    for (int lz = 0; lz < kChunkSizeZ; ++lz) {
-        for (int lx = 0; lx < kChunkSizeX; ++lx) {
-            const int wx = originX + lx;
-            const int wz = originZ + lz;
-            const int surfaceY = terrainHeightAt(wx, wz);
-
-            chunk.setBlock(lx, 0, lz, BLK_BEDROCK);
-
-            for (int y = 1; y <= surfaceY; ++y) {
-                uint8_t blk = BLK_STONE;
-                if (y == surfaceY) {
-                    blk = (surfaceY <= kSeaLevel + 1) ? BLK_SAND : BLK_GRASS;
-                } else if (y >= surfaceY - 3) {
-                    blk = (surfaceY <= kSeaLevel + 1) ? BLK_SAND : BLK_DIRT;
-                } else {
-                    const uint32_t oreHash = hash2D(wx * 31 + y, wz * 17 - y);
-                    if (y < 14 && (oreHash % 53u) == 0u) {
-                        blk = BLK_DIAMOND_ORE;
-                    } else if (y < 18 && (oreHash % 67u) == 0u) {
-                        blk = BLK_GOLD;
-                    } else {
-                        blk = BLK_STONE;
-                    }
-                }
-                chunk.setBlock(lx, y, lz, blk);
-            }
-
-            // Isi lembah rendah dengan air sehingga paras laut
-            if (surfaceY < kSeaLevel) {
-                for (int y = surfaceY + 1; y <= kSeaLevel; ++y) {
-                    chunk.setBlock(lx, y, lz, BLK_WATER);
-                }
-            }
+        ChunkMesher::buildMesh(chunk, nb, scratchMesh_);
+        chunk.clearDirty();
+        if (onMeshReady) {
+            onMeshReady(scratchMesh_);
         }
     }
-}
-
-void World::placeTreeWorld(int wx, int baseY, int wz) {
-    const int trunkH = 4 + static_cast<int>(hash2D(wx, wz) % 2u);
-    for (int dy = 0; dy < trunkH; ++dy) {
-        setBlockWorld(wx, baseY + dy, wz, BLK_LOG);
-    }
-
-    const int canopyStart = baseY + trunkH - 2;
-    for (int dy = 0; dy <= 2; ++dy) {
-        const int radius = (dy == 2) ? 1 : 2;
-        const int y = canopyStart + dy;
-        for (int dz = -radius; dz <= radius; ++dz) {
-            for (int dx = -radius; dx <= radius; ++dx) {
-                if (dx == 0 && dz == 0 && y < baseY + trunkH) continue;
-                if (radius == 2 && std::abs(dx) == 2 && std::abs(dz) == 2) continue;
-                if (getBlockWorld(wx + dx, y, wz + dz) == BLK_AIR) {
-                    setBlockWorld(wx + dx, y, wz + dz, BLK_LEAVES);
-                }
-            }
-        }
-    }
-    setBlockWorld(wx, canopyStart + 3, wz, BLK_LEAVES);
-}
-
-void World::buildSpawnLandmark() {
-    const int baseY = terrainHeightAt(2, 2);
-
-    // Lantai dataran batu buntar
-    for (int wz = -1; wz <= 5; ++wz) {
-        for (int wx = -1; wx <= 5; ++wx) {
-            for (int y = baseY - 3; y <= baseY; ++y) {
-                setBlockWorld(wx, y, wz, (y == baseY) ? BLK_COBBLE : BLK_DIRT);
-            }
-            for (int y = baseY + 1; y <= baseY + 6; ++y) {
-                setBlockWorld(wx, y, wz, BLK_AIR);
-            }
-        }
-    }
-
-    // Dinding bata + tingkap kaca + bumbung papan kayu
-    for (int wz = 0; wz <= 4; ++wz) {
-        for (int wx = 0; wx <= 4; ++wx) {
-            const bool edge = (wx == 0 || wx == 4 || wz == 0 || wz == 4);
-            if (edge) {
-                setBlockWorld(wx, baseY + 1, wz, BLK_BRICKS);
-                const bool window = ((wx == 0 || wx == 4) && wz == 2) || (wz == 0 && wx == 2);
-                setBlockWorld(wx, baseY + 2, wz, window ? BLK_GLASS : BLK_BRICKS);
-                setBlockWorld(wx, baseY + 3, wz, BLK_PLANKS);
-            }
-            setBlockWorld(wx, baseY + 4, wz, BLK_PLANKS);
-        }
-    }
-    // Pintu masuk menghadap +Z
-    setBlockWorld(2, baseY + 1, 4, BLK_AIR);
-    setBlockWorld(2, baseY + 2, 4, BLK_AIR);
-    // Tiang emas penanda tengah
-    setBlockWorld(-1, baseY + 1, 5, BLK_GOLD);
-    setBlockWorld(5, baseY + 1, 5, BLK_GOLD);
 }
 
 Chunk* World::findChunk(int cx, int cz) {
@@ -227,7 +329,6 @@ void World::setBlockWorld(int wx, int wy, int wz, uint8_t blockId) {
     const int lz = floorMod16(wz);
     chunk->setBlock(lx, wy, lz, blockId);
 
-    // Tandakan chunk jiran sebagai dirty jika blok di sempadan diubah
     if (lx == 0) {
         if (Chunk* nb = findChunk(cx - 1, cz)) nb->markDirty();
     } else if (lx == kChunkSizeX - 1) {
@@ -243,24 +344,6 @@ void World::setBlockWorld(int wx, int wy, int wz, uint8_t blockId) {
 void World::markAllChunksDirty() {
     for (auto& kv : chunks_) {
         kv.second->markDirty();
-    }
-}
-
-void World::rebuildDirtyChunks(const std::function<void(const ChunkMeshData&)>& onMeshReady) {
-    for (auto& kv : chunks_) {
-        Chunk& chunk = *kv.second;
-        if (!chunk.isDirty()) {
-            continue;
-        }
-        ChunkNeighbors nb;
-        nb.posX = findChunk(chunk.cx() + 1, chunk.cz());
-        nb.negX = findChunk(chunk.cx() - 1, chunk.cz());
-        nb.posZ = findChunk(chunk.cx(), chunk.cz() + 1);
-        nb.negZ = findChunk(chunk.cx(), chunk.cz() - 1);
-
-        ChunkMesher::buildMesh(chunk, nb, scratchMesh_);
-        chunk.clearDirty();
-        onMeshReady(scratchMesh_);
     }
 }
 

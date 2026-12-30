@@ -51,7 +51,7 @@ void main() {
         discard;
     }
     vec3 lit = tex.rgb * vShade;
-    float fogFactor = clamp((vDist - uFogRange.x) / (uFogRange.y - uFogRange.x), 0.0, 1.0);
+    float fogFactor = clamp((vDist - uFogRange.x) / max(uFogRange.y - uFogRange.x, 1.0), 0.0, 1.0);
     vec3 finalRgb = mix(lit, uFogColor, fogFactor);
     gl_FragColor = vec4(finalRgb, tex.a);
 }
@@ -70,11 +70,11 @@ bool GlRenderer::init() {
     const char* versionStr = reinterpret_cast<const char*>(glGetString(GL_VERSION));
     gpuInfo_ = std::string("GPU: ") + (rendererStr ? rendererStr : "Unknown") +
                " | " + (versionStr ? versionStr : "GLES2");
-    KM_LOGI("OpenGL ES 2.0 initialized (Phase 3 Chunk Engine): %s", gpuInfo_.c_str());
+    KM_LOGI("OpenGL ES 2.0 initialized (Phase 4 Streaming): %s", gpuInfo_.c_str());
 
     program_ = linkProgram(kVertexShaderSrc, kFragmentShaderSrc);
     if (program_ == 0) {
-        KM_LOGE("Failed to link Phase 3 GLES2 chunk shader program");
+        KM_LOGE("Failed to link Phase 4 GLES2 chunk shader program");
         return false;
     }
 
@@ -105,6 +105,11 @@ void GlRenderer::resize(int width, int height) {
     viewportW_ = width > 0 ? width : 1;
     viewportH_ = height > 0 ? height : 1;
     glViewport(0, 0, viewportW_, viewportH_);
+}
+
+void GlRenderer::setFogRange(float fogNear, float fogFar) {
+    fogNear_ = std::max(8.0f, fogNear);
+    fogFar_ = std::max(fogNear_ + 8.0f, fogFar);
 }
 
 bool GlRenderer::uploadTextureAtlas(const uint8_t* rgbaPixels, int width, int height) {
@@ -171,7 +176,6 @@ void GlRenderer::uploadChunkMesh(const ChunkMeshData& meshData) {
     entry.cz = meshData.cz;
     entry.maxY = std::max(meshData.maxY, 1);
 
-    // Muat naik buffer legap (termasuk kaca & daun cutout)
     entry.opaqueQuads = static_cast<int>(meshData.opaqueVerts.size() / 4u);
     if (entry.opaqueQuads > 0) {
         if (entry.opaqueVbo == 0) {
@@ -189,7 +193,6 @@ void GlRenderer::uploadChunkMesh(const ChunkMeshData& meshData) {
         entry.opaqueVbo = 0;
     }
 
-    // Muat naik buffer lutsinar (air)
     entry.transQuads = static_cast<int>(meshData.transVerts.size() / 4u);
     if (entry.transQuads > 0) {
         if (entry.transVbo == 0) {
@@ -227,18 +230,11 @@ void GlRenderer::clearChunkMeshes() {
 }
 
 void GlRenderer::extractFrustumPlanes(const float vp[16], FrustumPlane planes[6]) {
-    // Gribb-Hartmann daripada matriks column-major vp[col * 4 + row]
-    // Left: row3 + row0
     planes[0] = {vp[3] + vp[0], vp[7] + vp[4], vp[11] + vp[8],  vp[15] + vp[12]};
-    // Right: row3 - row0
     planes[1] = {vp[3] - vp[0], vp[7] - vp[4], vp[11] - vp[8],  vp[15] - vp[12]};
-    // Bottom: row3 + row1
     planes[2] = {vp[3] + vp[1], vp[7] + vp[5], vp[11] + vp[9],  vp[15] + vp[13]};
-    // Top: row3 - row1
     planes[3] = {vp[3] - vp[1], vp[7] - vp[5], vp[11] - vp[9],  vp[15] - vp[13]};
-    // Near: row3 + row2
     planes[4] = {vp[3] + vp[2], vp[7] + vp[6], vp[11] + vp[10], vp[15] + vp[14]};
-    // Far: row3 - row2
     planes[5] = {vp[3] - vp[2], vp[7] - vp[6], vp[11] - vp[10], vp[15] - vp[14]};
 }
 
@@ -316,18 +312,19 @@ void GlRenderer::render(const float viewProj[16], float camX, float camY, float 
     FrustumPlane frustum[6];
     extractFrustumPlanes(viewProj, frustum);
 
-    // Kumpul chunk yang nampak dalam frustum kamera sahaja
-    std::vector<const ChunkGpuEntry*> visibleChunks;
-    visibleChunks.reserve(chunkMeshes_.size());
+    visibleScratch_.clear();
+    if (visibleScratch_.capacity() < chunkMeshes_.size()) {
+        visibleScratch_.reserve(chunkMeshes_.size());
+    }
     for (const auto& kv : chunkMeshes_) {
         const ChunkGpuEntry& entry = kv.second;
         if (isChunkVisible(frustum, entry.cx, entry.cz, entry.maxY)) {
-            visibleChunks.push_back(&entry);
+            visibleScratch_.push_back(&entry);
         }
     }
 
-    lastStats_.drawnChunks = static_cast<int>(visibleChunks.size());
-    if (visibleChunks.empty()) {
+    lastStats_.drawnChunks = static_cast<int>(visibleScratch_.size());
+    if (visibleScratch_.empty()) {
         return;
     }
 
@@ -335,7 +332,7 @@ void GlRenderer::render(const float viewProj[16], float camX, float camY, float 
     glUniformMatrix4fv(uniVp_, 1, GL_FALSE, viewProj);
     glUniform3f(uniCamPos_, camX, camY, camZ);
     glUniform3f(uniFogColor_, kSkyR, kSkyG, kSkyB);
-    glUniform2f(uniFogRange_, 44.0f, 92.0f);
+    glUniform2f(uniFogRange_, fogNear_, fogFar_);
 
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, atlasTex_);
@@ -346,10 +343,10 @@ void GlRenderer::render(const float viewProj[16], float camX, float camY, float 
     glEnableVertexAttribArray(static_cast<GLuint>(attrShade_));
     glEnableVertexAttribArray(static_cast<GLuint>(attrUv_));
 
-    // Pas 1: Blok legap & cutout (depth write penuh, blend mati)
+    // Pas 1: Blok legap & cutout
     glDisable(GL_BLEND);
     glDepthMask(GL_TRUE);
-    for (const ChunkGpuEntry* entry : visibleChunks) {
+    for (const ChunkGpuEntry* entry : visibleScratch_) {
         if (entry->opaqueQuads <= 0) continue;
         glUniform3f(
             uniChunkOrigin_,
@@ -361,10 +358,10 @@ void GlRenderer::render(const float viewProj[16], float camX, float camY, float 
         lastStats_.drawnQuads += entry->opaqueQuads;
     }
 
-    // Pas 2: Blok air lutsinar (blend aktif, depth write dimatikan)
+    // Pas 2: Blok air lutsinar
     glEnable(GL_BLEND);
     glDepthMask(GL_FALSE);
-    for (const ChunkGpuEntry* entry : visibleChunks) {
+    for (const ChunkGpuEntry* entry : visibleScratch_) {
         if (entry->transQuads <= 0) continue;
         glUniform3f(
             uniChunkOrigin_,

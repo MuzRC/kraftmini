@@ -2,6 +2,7 @@ package com.muz.kraftmini
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.ComponentCallbacks2
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -33,6 +34,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvWorldStats: TextView
     private lateinit var tvDeviceInfo: TextView
 
+    private lateinit var btnRenderDist: Button
     private lateinit var btnResetCamera: Button
     private lateinit var btnCheckUpdate: Button
     private lateinit var updateStatusCard: LinearLayout
@@ -48,6 +50,7 @@ class MainActivity : AppCompatActivity() {
     private var holdRight = false
     private var holdUp = false
     private var holdDown = false
+    private var currentRenderDist = 4
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var pendingAutoInstallFile: File? = null
@@ -70,6 +73,7 @@ class MainActivity : AppCompatActivity() {
         tvWorldStats = findViewById(R.id.tvWorldStats)
         tvDeviceInfo = findViewById(R.id.tvDeviceInfo)
 
+        btnRenderDist = findViewById(R.id.btnRenderDist)
         btnResetCamera = findViewById(R.id.btnResetCamera)
         btnCheckUpdate = findViewById(R.id.btnCheckUpdate)
         updateStatusCard = findViewById(R.id.updateStatusCard)
@@ -95,6 +99,12 @@ class MainActivity : AppCompatActivity() {
         }
 
         setupMovementControls()
+        updateRenderDistanceUi(currentRenderDist)
+
+        btnRenderDist.setOnClickListener {
+            val nextRd = if (currentRenderDist >= 6) 3 else currentRenderDist + 1
+            applyRenderDistance(nextRd)
+        }
 
         btnResetCamera.setOnClickListener {
             NativeBridge.nativeResetCamera()
@@ -127,6 +137,24 @@ class MainActivity : AppCompatActivity() {
                 }
                 else -> Unit
             }
+        }
+    }
+
+    private fun applyRenderDistance(rd: Int) {
+        currentRenderDist = rd.coerceIn(3, 6)
+        updateRenderDistanceUi(currentRenderDist)
+        NativeBridge.nativeSetRenderDistance(currentRenderDist)
+    }
+
+    private fun updateRenderDistanceUi(rd: Int) {
+        btnRenderDist.text = "RD: $rd"
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // Perlindungan RAM automatik untuk tablet China Android 8 (1GB-2GB RAM)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && currentRenderDist > 3) {
+            applyRenderDistance(3)
         }
     }
 

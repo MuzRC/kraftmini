@@ -26,7 +26,7 @@
         android:textSize="26sp"
         android:textStyle="bold" />
 
-    <!-- Panel diagnostik kiri atas (FPS, Koordinat, Chunk/RAM & GPU) -->
+    <!-- Panel diagnostik kiri atas (FPS, Koordinat, Streaming Chunk/RAM & GPU) -->
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
@@ -60,7 +60,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:text="Chunk: 25 | Muka: -- | RAM: --"
+            android:text="Chunk: -- | RD: 4 | RAM: --"
             android:textColor="#FFFFE082"
             android:textSize="11sp" />
 
@@ -69,13 +69,13 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:maxWidth="320dp"
+            android:maxWidth="330dp"
             android:text="GPU: Mengesan..."
             android:textColor="#FFDDE6F0"
             android:textSize="10sp" />
     </LinearLayout>
 
-    <!-- Panel butang kanan atas (Reset Kamera + Kemas Kini) -->
+    <!-- Panel butang kanan atas (Jarak Pandangan + Reset + Kemas Kini) -->
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
@@ -90,12 +90,27 @@
             android:orientation="horizontal">
 
             <Button
+                android:id="@+id/btnRenderDist"
+                android:layout_width="wrap_content"
+                android:layout_height="38dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_hud_button_secondary"
+                android:minWidth="68dp"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="RD: 4"
+                android:textAllCaps="false"
+                android:textColor="#FFFFE082"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <Button
                 android:id="@+id/btnResetCamera"
                 android:layout_width="wrap_content"
                 android:layout_height="38dp"
                 android:layout_marginEnd="6dp"
                 android:background="@drawable/bg_hud_button_secondary"
-                android:minWidth="70dp"
+                android:minWidth="64dp"
                 android:paddingStart="10dp"
                 android:paddingEnd="10dp"
                 android:text="@string/btn_reset_cam"
@@ -109,7 +124,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="38dp"
                 android:background="@drawable/bg_hud_button"
-                android:minWidth="105dp"
+                android:minWidth="102dp"
                 android:paddingStart="12dp"
                 android:paddingEnd="12dp"
                 android:text="@string/btn_check_update"
@@ -289,7 +304,7 @@
         android:paddingTop="4dp"
         android:paddingEnd="10dp"
         android:paddingBottom="4dp"
-        android:text="Fasa 3: Sistem Chunk 5x5 (80x80 blok) | Mampatan 8-bait &amp; Frustum Culling"
+        android:text="Fasa 4: Dunia Tanpa Had (Bioma, Sungai, Gua) &amp; Worker Thread Latar Belakang"
         android:textColor="#FFE3F2FD"
         android:textSize="11sp" />
 

@@ -41,16 +41,28 @@ Camera::Camera() {
 
 void Camera::reset() {
     posX_ = 2.5f;
-    posY_ = 36.5f;
+    posY_ = 38.0f;
     posZ_ = 16.5f;
     yaw_ = 0.0f;
-    pitch_ = -0.26f;
+    pitch_ = -0.24f;
+}
+
+void Camera::setPosition(float x, float y, float z, float yawRad, float pitchRad) {
+    posX_ = x;
+    posY_ = y;
+    posZ_ = z;
+    yaw_ = yawRad;
+    pitch_ = std::clamp(pitchRad, -kMaxPitch, kMaxPitch);
 }
 
 void Camera::setAspect(float aspect) {
     if (aspect > 0.05f) {
         aspect_ = aspect;
     }
+}
+
+void Camera::setFarPlane(float zFar) {
+    zFar_ = std::clamp(zFar, 64.0f, 256.0f);
 }
 
 void Camera::addLookDelta(float deltaYawRad, float deltaPitchRad) {
@@ -78,7 +90,7 @@ void Camera::moveLocal(float forward, float strafe, float vertical, float speed,
 
     const float dist = speed * dt;
     posX_ += moveX * dist;
-    posY_ += vertical * dist;
+    posY_ = std::clamp(posY_ + vertical * dist, 2.0f, 126.0f);
     posZ_ += moveZ * dist;
 }
 

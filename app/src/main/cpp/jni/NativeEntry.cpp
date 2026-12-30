@@ -109,6 +109,13 @@ Java_com_muz_kraftmini_NativeBridge_nativeResetCamera(JNIEnv*, jobject) {
     }
 }
 
+JNIEXPORT void JNICALL
+Java_com_muz_kraftmini_NativeBridge_nativeSetRenderDistance(JNIEnv*, jobject, jint radiusChunks) {
+    if (auto eng = getEngine()) {
+        eng->setRenderDistance(radiusChunks);
+    }
+}
+
 JNIEXPORT jstring JNICALL
 Java_com_muz_kraftmini_NativeBridge_nativeGetGpuInfo(JNIEnv* env, jobject) {
     std::string info = "Tidak diketahui";

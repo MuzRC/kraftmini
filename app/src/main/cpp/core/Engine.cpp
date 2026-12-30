@@ -1,20 +1,41 @@
 #include "core/Engine.h"
 #include "core/AndroidLog.h"
 
+#include <algorithm>
 #include <cstdio>
 
 namespace km {
 
 Engine::Engine()
     : renderer_(std::make_unique<GlRenderer>()),
-      world_(std::make_unique<World>()) {
-    // Jana grid 5x5 chunk (radius = 2 -> 25 chunk = 80x80 blok)
-    world_->generateInitialGrid(2);
-    KM_LOGI("KraftMini Engine created (Phase 3 Chunk System)");
+      world_(std::make_unique<World>(20260401u)) {
+    world_->setRenderDistance(4);
+    world_->primeSpawnArea(0, 0);
+    resetCameraToSpawn();
+    KM_LOGI("KraftMini Engine created (Phase 4 Infinite World + Worker Thread)");
 }
 
 Engine::~Engine() {
     KM_LOGI("KraftMini Engine destroyed");
+}
+
+void Engine::resetCameraToSpawn() {
+    const int groundY = world_ ? world_->surfaceHeightAt(2, 16) : 31;
+    camera_.setPosition(2.5f, static_cast<float>(groundY + 7), 16.5f, 0.0f, -0.25f);
+}
+
+void Engine::applyRenderDistanceLocked(int rd) {
+    const int clamped = std::clamp(rd, 3, 6);
+    activeRenderDistance_.store(clamped);
+    if (world_) {
+        world_->setRenderDistance(clamped);
+    }
+    const float farFog = static_cast<float>(clamped * kChunkSizeX) - 2.0f;
+    const float nearFog = farFog * 0.56f;
+    if (renderer_) {
+        renderer_->setFogRange(nearFog, farFog);
+    }
+    camera_.setFarPlane(farFog + 48.0f);
 }
 
 void Engine::onSurfaceCreated() {
@@ -23,11 +44,18 @@ void Engine::onSurfaceCreated() {
     fpsFrames_ = 0;
     renderer_->init();
 
-    // Muat naik semula semua mesh chunk jika konteks EGL baru dicipta semula
+    applyRenderDistanceLocked(activeRenderDistance_.load());
+
+    // Muat naik segera 9 chunk terdekat supaya skrin terus terisi selepas konteks EGL sedia
     world_->markAllChunksDirty();
-    world_->rebuildDirtyChunks([this](const ChunkMeshData& mesh) {
-        renderer_->uploadChunkMesh(mesh);
-    });
+    world_->rebuildImmediateBudget(
+        camera_.x(),
+        camera_.z(),
+        9,
+        [this](const ChunkMeshData& mesh) {
+            renderer_->uploadChunkMesh(mesh);
+        }
+    );
 }
 
 void Engine::onSurfaceChanged(int width, int height) {
@@ -61,6 +89,12 @@ void Engine::resetCamera() {
     resetRequested_ = true;
 }
 
+void Engine::setRenderDistance(int radiusChunks) {
+    std::lock_guard<std::mutex> lock(inputMutex_);
+    pendingRenderDistance_ = std::clamp(radiusChunks, 3, 6);
+    renderDistanceDirty_ = true;
+}
+
 void Engine::onDrawFrame() {
     const auto now = std::chrono::steady_clock::now();
     float dt = 0.016f;
@@ -76,6 +110,8 @@ void Engine::onDrawFrame() {
         float fwd = 0.0f, str = 0.0f, vert = 0.0f;
         float dYaw = 0.0f, dPitch = 0.0f;
         bool doReset = false;
+        bool rdChanged = false;
+        int newRd = 4;
         {
             std::lock_guard<std::mutex> lock(inputMutex_);
             fwd = moveForward_;
@@ -87,24 +123,37 @@ void Engine::onDrawFrame() {
             pendingPitch_ = 0.0f;
             doReset = resetRequested_;
             resetRequested_ = false;
+            rdChanged = renderDistanceDirty_;
+            newRd = pendingRenderDistance_;
+            renderDistanceDirty_ = false;
         }
 
+        if (rdChanged) {
+            applyRenderDistanceLocked(newRd);
+        }
         if (doReset) {
-            camera_.reset();
+            resetCameraToSpawn();
         }
         if (dYaw != 0.0f || dPitch != 0.0f) {
             camera_.addLookDelta(dYaw, dPitch);
         }
         if (fwd != 0.0f || str != 0.0f || vert != 0.0f) {
-            constexpr float kFlySpeed = 9.0f;
+            constexpr float kFlySpeed = 11.5f;
             camera_.moveLocal(fwd, str, vert, kFlySpeed, dt);
         }
     }
 
-    // Kemas kini mana-mana chunk yang ditanda dirty sebelum melukis
-    world_->rebuildDirtyChunks([this](const ChunkMeshData& mesh) {
-        renderer_->uploadChunkMesh(mesh);
-    });
+    // Penstriman chunk dinamik + buang chunk jauh + bina mesh ikut bajet bingkai
+    world_->updateStreaming(
+        camera_.x(),
+        camera_.z(),
+        [this](const ChunkMeshData& mesh) {
+            renderer_->uploadChunkMesh(mesh);
+        },
+        [this](int64_t unloadedKey) {
+            renderer_->removeChunkMesh(unloadedKey);
+        }
+    );
 
     float vp[16];
     camera_.buildViewProjMatrix(vp);
@@ -124,14 +173,16 @@ void Engine::onDrawFrame() {
         );
 
         const RenderStats rs = renderer_->lastStats();
-        char statsBuf[96];
+        const float ramMb = static_cast<float>(world_->chunkMemoryKB()) / 1024.0f;
+        char statsBuf[128];
         std::snprintf(
             statsBuf, sizeof(statsBuf),
-            "Chunk: %d (Lukis: %d) | Muka: %d | RAM: %d KB",
+            "Chunk: %d (Lukis: %d | Jana: %d) | RD: %d | RAM: %.1f MB",
             world_->activeChunkCount(),
             rs.drawnChunks,
-            rs.drawnQuads,
-            world_->chunkMemoryKB()
+            world_->pendingGenCount(),
+            activeRenderDistance_.load(),
+            ramMb
         );
 
         std::lock_guard<std::mutex> lock(statsMutex_);

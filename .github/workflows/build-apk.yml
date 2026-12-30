@@ -46,7 +46,7 @@ jobs:
       - name: Build Signed Release APK
         env:
           VERSION_CODE: ${{ github.run_number }}
-          VERSION_NAME: 0.3.${{ github.run_number }}
+          VERSION_NAME: 0.4.${{ github.run_number }}
           SIGNING_STORE_FILE: ${{ runner.temp }}/kraftmini-release.keystore
           SIGNING_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
@@ -56,7 +56,7 @@ jobs:
 
       - name: Prepare Release Artifact
         env:
-          VERSION_NAME: 0.3.${{ github.run_number }}
+          VERSION_NAME: 0.4.${{ github.run_number }}
         run: |
           APK_SRC="app/build/outputs/apk/release/app-release.apk"
           if [ ! -f "$APK_SRC" ]; then
@@ -75,15 +75,14 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.3.${{ github.run_number }}
-          name: KraftMini v0.3.${{ github.run_number }} (Fasa 3)
+          tag_name: v0.4.${{ github.run_number }}
+          name: KraftMini v0.4.${{ github.run_number }} (Fasa 4)
           body: |
-            Binaan automatik KraftMini v0.3.${{ github.run_number }}.
+            Binaan automatik KraftMini v0.4.${{ github.run_number }}.
 
-            **Sorotan Fasa 3:**
-            - Sistem Chunk modular 16x128x16 (1 bait setiap blok = 32 KB/chunk) + BlockRegistry pusat
-            - Mampatan bucu 8-bait + shared quad index buffer (3x lebih jimat RAM & jalur lebar GPU Android 8)
-            - Face culling merentas sempadan chunk, frustum culling kamera & kabus ufuk langit
-            - Hamparan dunia 5x5 chunk (25 chunk / 80x80 blok) lengkap bukit, tasik, pantai pasir, pokok & pondok ujian
-            - Paparan diagnostik jumlah chunk, muka blok dilukis & penggunaan RAM chunk secara langsung
-          files: release_out/KraftMini-v0.3.${{ github.run_number }}.apk
+            **Sorotan Fasa 4:**
+            - Penjana dunia tanpa had (bukit, lembah, bioma padang rumput/hutan/gurun/gunung, tasik & gua 3D bawah tanah)
+            - Worker thread latar belakang untuk jana chunk tanpa sangkut (stutter) masa berjalan jauh
+            - Pemunggahan automatik chunk jauh + kawalan RAM pintar (onTrimMemory Android 8)
+            - Butang laras Jarak Pandangan (RD 3-6 chunk) + kabus ufuk dinamik terus dari HUD
+          files: release_out/KraftMini-v0.4.${{ github.run_number }}.apk

@@ -28,13 +28,18 @@ public:
     void setMoveInput(float forward, float strafe, float vertical);
     void addLookDelta(float deltaYaw, float deltaPitch);
     void resetCamera();
+    void setRenderDistance(int radiusChunks);
 
     std::string gpuInfo() const;
     std::string playerPosString() const;
     std::string worldStatsString() const;
     float fps() const { return currentFps_.load(); }
+    int renderDistance() const { return activeRenderDistance_.load(); }
 
 private:
+    void applyRenderDistanceLocked(int rd);
+    void resetCameraToSpawn();
+
     std::unique_ptr<GlRenderer> renderer_;
     std::unique_ptr<World> world_;
     Camera camera_;
@@ -46,9 +51,11 @@ private:
     float pendingYaw_ = 0.0f;
     float pendingPitch_ = 0.0f;
     bool resetRequested_ = false;
+    int pendingRenderDistance_ = 4;
+    bool renderDistanceDirty_ = true;
 
     mutable std::mutex statsMutex_;
-    std::string posText_ = "XYZ: 2.5, 36.5, 16.5";
+    std::string posText_ = "XYZ: 2.5, 38.0, 16.5";
     std::string worldStatsText_ = "Chunk: --";
 
     std::chrono::steady_clock::time_point lastFrameTime_;
@@ -58,6 +65,7 @@ private:
     float fpsAccumSec_ = 0.0f;
     int fpsFrames_ = 0;
     std::atomic<float> currentFps_{0.0f};
+    std::atomic<int> activeRenderDistance_{4};
 };
 
 } // namespace km

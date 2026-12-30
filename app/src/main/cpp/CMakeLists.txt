@@ -13,6 +13,7 @@ add_library(kraftmini SHARED
     world/BlockRegistry.cpp
     world/Chunk.cpp
     world/ChunkMesher.cpp
+    world/WorldGen.cpp
     world/World.cpp
 )
 
