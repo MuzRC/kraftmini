@@ -12,6 +12,42 @@ inline uint16_t normU16(float value) {
     return static_cast<uint16_t>(clamped * 65535.0f + 0.5f);
 }
 
+inline uint8_t lightToByte(int level0to15) {
+    const int clamped = std::clamp(level0to15, 0, 15);
+    return static_cast<uint8_t>(clamped * 17); // 0..15 -> 0..255 tepat
+}
+
+inline const Chunk* resolveChunk(
+    const Chunk& chunk,
+    const ChunkNeighbors& nb,
+    int x, int z,
+    int& outLx, int& outLz
+) {
+    if (x < 0) {
+        outLx = x + kChunkSizeX;
+        outLz = z;
+        return (outLz >= 0 && outLz < kChunkSizeZ) ? nb.negX : nullptr;
+    }
+    if (x >= kChunkSizeX) {
+        outLx = x - kChunkSizeX;
+        outLz = z;
+        return (outLz >= 0 && outLz < kChunkSizeZ) ? nb.posX : nullptr;
+    }
+    if (z < 0) {
+        outLx = x;
+        outLz = z + kChunkSizeZ;
+        return (outLx >= 0 && outLx < kChunkSizeX) ? nb.negZ : nullptr;
+    }
+    if (z >= kChunkSizeZ) {
+        outLx = x;
+        outLz = z - kChunkSizeZ;
+        return (outLx >= 0 && outLx < kChunkSizeX) ? nb.posZ : nullptr;
+    }
+    outLx = x;
+    outLz = z;
+    return &chunk;
+}
+
 inline uint8_t sampleBlock(
     const Chunk& chunk,
     const ChunkNeighbors& nb,
@@ -20,29 +56,65 @@ inline uint8_t sampleBlock(
     if (y < 0 || y >= kChunkSizeY) {
         return BLK_AIR;
     }
-    if (x < 0) {
-        return nb.negX ? nb.negX->getBlock(x + kChunkSizeX, y, z) : BLK_AIR;
-    }
-    if (x >= kChunkSizeX) {
-        return nb.posX ? nb.posX->getBlock(x - kChunkSizeX, y, z) : BLK_AIR;
-    }
-    if (z < 0) {
-        return nb.negZ ? nb.negZ->getBlock(x, y, z + kChunkSizeZ) : BLK_AIR;
-    }
-    if (z >= kChunkSizeZ) {
-        return nb.posZ ? nb.posZ->getBlock(x, y, z - kChunkSizeZ) : BLK_AIR;
-    }
-    return chunk.getBlock(x, y, z);
+    int lx = 0, lz = 0;
+    const Chunk* c = resolveChunk(chunk, nb, x, z, lx, lz);
+    return c ? c->getBlock(lx, y, lz) : static_cast<uint8_t>(BLK_AIR);
 }
 
-void pushQuad(
+inline void sampleLight(
+    const Chunk& chunk,
+    const ChunkNeighbors& nb,
+    int x, int y, int z,
+    int& outSky,
+    int& outBlk
+) {
+    if (y >= kChunkSizeY) {
+        outSky = 15;
+        outBlk = 0;
+        return;
+    }
+    if (y < 0) {
+        outSky = 0;
+        outBlk = 0;
+        return;
+    }
+    int lx = 0, lz = 0;
+    const Chunk* c = resolveChunk(chunk, nb, x, z, lx, lz);
+    if (!c) {
+        outSky = 15;
+        outBlk = 0;
+        return;
+    }
+    outSky = static_cast<int>(c->getSkyLight(lx, y, lz));
+    outBlk = static_cast<int>(c->getBlockLight(lx, y, lz));
+}
+
+inline bool isOccludingForAo(
+    const Chunk& chunk,
+    const ChunkNeighbors& nb,
+    int x, int y, int z
+) {
+    const uint8_t blk = sampleBlock(chunk, nb, x, y, z);
+    return blk != BLK_AIR && BlockRegistry::isSolid(blk) && !BlockRegistry::isTransparent(blk);
+}
+
+inline int calcVertexAo(bool side1, bool side2, bool corner) {
+    if (side1 && side2) return 0;
+    return 3 - (static_cast<int>(side1) + static_cast<int>(side2) + static_cast<int>(corner));
+}
+
+// Perhatikan: penjuru v0..v3 sepadan dengan {vBL, vBR, vTR, vTL} dalam susunan CCW setiap muka
+void pushLitQuad(
     std::vector<ChunkVertex>& out,
-    uint8_t x, uint8_t y, uint8_t z,
+    const Chunk& chunk,
+    const ChunkNeighbors& nb,
+    int x, int y, int z,
     int faceDir,
-    uint8_t tileIdx
+    uint8_t tileIdx,
+    uint8_t selfEmission
 ) {
     constexpr float kGrid = 16.0f;
-    constexpr float kPad = 0.0012f; // Elak garisan bocor tekstur pada GPU Mali lama
+    constexpr float kPad = 0.0012f;
     const int tx = tileIdx & 15;
     const int ty = tileIdx >> 4;
 
@@ -51,63 +123,178 @@ void pushQuad(
     const uint16_t v0 = normU16((static_cast<float>(ty) / kGrid) + kPad);
     const uint16_t v1 = normU16((static_cast<float>(ty + 1) / kGrid) - kPad);
 
+    const uint8_t bx = static_cast<uint8_t>(x);
+    const uint8_t by = static_cast<uint8_t>(y);
+    const uint8_t bz = static_cast<uint8_t>(z);
     const uint8_t x1 = static_cast<uint8_t>(x + 1);
     const uint8_t y1 = static_cast<uint8_t>(y + 1);
     const uint8_t z1 = static_cast<uint8_t>(z + 1);
 
-    ChunkVertex vBL{}, vBR{}, vTR{}, vTL{};
-    uint8_t s = 255;
+    int nx = x, ny = y, nz = z;
+    float dirShade = 1.0f;
+    // Vektor offset untuk 4 bucu {vBL, vBR, vTR, vTL}: (side1, side2) pada satah muka jiran
+    int s1[4][3]{};
+    int s2[4][3]{};
+    ChunkVertex verts[4]{};
 
     switch (faceDir) {
         case FACE_POS_Y: // Atas (+Y)
-            s = 255;
-            vBL = {x,  y1, z1, s, u0, v1};
-            vBR = {x1, y1, z1, s, u1, v1};
-            vTR = {x1, y1, z,  s, u1, v0};
-            vTL = {x,  y1, z,  s, u0, v0};
+            ny = y + 1;
+            dirShade = 1.00f;
+            verts[0] = {bx, y1, z1, 255, 255, 0, u0, v1, 0};
+            verts[1] = {x1, y1, z1, 255, 255, 0, u1, v1, 0};
+            verts[2] = {x1, y1, bz, 255, 255, 0, u1, v0, 0};
+            verts[3] = {bx, y1, bz, 255, 255, 0, u0, v0, 0};
+            s1[0][0] = -1; s2[0][2] =  1;
+            s1[1][0] =  1; s2[1][2] =  1;
+            s1[2][0] =  1; s2[2][2] = -1;
+            s1[3][0] = -1; s2[3][2] = -1;
             break;
         case FACE_NEG_Y: // Bawah (-Y)
-            s = 142;
-            vBL = {x,  y, z,  s, u0, v1};
-            vBR = {x1, y, z,  s, u1, v1};
-            vTR = {x1, y, z1, s, u1, v0};
-            vTL = {x,  y, z1, s, u0, v0};
+            ny = y - 1;
+            dirShade = 0.58f;
+            verts[0] = {bx, by, bz, 255, 255, 0, u0, v1, 0};
+            verts[1] = {x1, by, bz, 255, 255, 0, u1, v1, 0};
+            verts[2] = {x1, by, z1, 255, 255, 0, u1, v0, 0};
+            verts[3] = {bx, by, z1, 255, 255, 0, u0, v0, 0};
+            s1[0][0] = -1; s2[0][2] = -1;
+            s1[1][0] =  1; s2[1][2] = -1;
+            s1[2][0] =  1; s2[2][2] =  1;
+            s1[3][0] = -1; s2[3][2] =  1;
             break;
         case FACE_POS_Z: // Depan (+Z)
-            s = 214;
-            vBL = {x,  y,  z1, s, u0, v1};
-            vBR = {x1, y,  z1, s, u1, v1};
-            vTR = {x1, y1, z1, s, u1, v0};
-            vTL = {x,  y1, z1, s, u0, v0};
+            nz = z + 1;
+            dirShade = 0.86f;
+            verts[0] = {bx, by, z1, 255, 255, 0, u0, v1, 0};
+            verts[1] = {x1, by, z1, 255, 255, 0, u1, v1, 0};
+            verts[2] = {x1, y1, z1, 255, 255, 0, u1, v0, 0};
+            verts[3] = {bx, y1, z1, 255, 255, 0, u0, v0, 0};
+            s1[0][0] = -1; s2[0][1] = -1;
+            s1[1][0] =  1; s2[1][1] = -1;
+            s1[2][0] =  1; s2[2][1] =  1;
+            s1[3][0] = -1; s2[3][1] =  1;
             break;
         case FACE_NEG_Z: // Belakang (-Z)
-            s = 204;
-            vBL = {x1, y,  z, s, u0, v1};
-            vBR = {x,  y,  z, s, u1, v1};
-            vTR = {x,  y1, z, s, u1, v0};
-            vTL = {x1, y1, z, s, u0, v0};
+            nz = z - 1;
+            dirShade = 0.82f;
+            verts[0] = {x1, by, bz, 255, 255, 0, u0, v1, 0};
+            verts[1] = {bx, by, bz, 255, 255, 0, u1, v1, 0};
+            verts[2] = {bx, y1, bz, 255, 255, 0, u1, v0, 0};
+            verts[3] = {x1, y1, bz, 255, 255, 0, u0, v0, 0};
+            s1[0][0] =  1; s2[0][1] = -1;
+            s1[1][0] = -1; s2[1][1] = -1;
+            s1[2][0] = -1; s2[2][1] =  1;
+            s1[3][0] =  1; s2[3][1] =  1;
             break;
         case FACE_POS_X: // Kanan (+X)
-            s = 186;
-            vBL = {x1, y,  z1, s, u0, v1};
-            vBR = {x1, y,  z,  s, u1, v1};
-            vTR = {x1, y1, z,  s, u1, v0};
-            vTL = {x1, y1, z1, s, u0, v0};
+            nx = x + 1;
+            dirShade = 0.74f;
+            verts[0] = {x1, by, z1, 255, 255, 0, u0, v1, 0};
+            verts[1] = {x1, by, bz, 255, 255, 0, u1, v1, 0};
+            verts[2] = {x1, y1, bz, 255, 255, 0, u1, v0, 0};
+            verts[3] = {x1, y1, z1, 255, 255, 0, u0, v0, 0};
+            s1[0][2] =  1; s2[0][1] = -1;
+            s1[1][2] = -1; s2[1][1] = -1;
+            s1[2][2] = -1; s2[2][1] =  1;
+            s1[3][2] =  1; s2[3][1] =  1;
             break;
         case FACE_NEG_X: // Kiri (-X)
         default:
-            s = 176;
-            vBL = {x, y,  z,  s, u0, v1};
-            vBR = {x, y,  z1, s, u1, v1};
-            vTR = {x, y1, z1, s, u1, v0};
-            vTL = {x, y1, z,  s, u0, v0};
+            nx = x - 1;
+            dirShade = 0.70f;
+            verts[0] = {bx, by, bz, 255, 255, 0, u0, v1, 0};
+            verts[1] = {bx, by, z1, 255, 255, 0, u1, v1, 0};
+            verts[2] = {bx, y1, z1, 255, 255, 0, u1, v0, 0};
+            verts[3] = {bx, y1, bz, 255, 255, 0, u0, v0, 0};
+            s1[0][2] = -1; s2[0][1] = -1;
+            s1[1][2] =  1; s2[1][1] = -1;
+            s1[2][2] =  1; s2[2][1] =  1;
+            s1[3][2] = -1; s2[3][1] =  1;
             break;
     }
 
-    out.push_back(vBL);
-    out.push_back(vBR);
-    out.push_back(vTR);
-    out.push_back(vTL);
+    static constexpr float kAoCurve[4] = {0.48f, 0.68f, 0.85f, 1.00f};
+
+    int centerSky = 15;
+    int centerBlk = 0;
+    sampleLight(chunk, nb, nx, ny, nz, centerSky, centerBlk);
+    if (selfEmission > centerBlk) {
+        centerBlk = static_cast<int>(selfEmission);
+    }
+
+    int aoVals[4]{3, 3, 3, 3};
+
+    for (int i = 0; i < 4; ++i) {
+        const int p1x = nx + s1[i][0];
+        const int p1y = ny + s1[i][1];
+        const int p1z = nz + s1[i][2];
+
+        const int p2x = nx + s2[i][0];
+        const int p2y = ny + s2[i][1];
+        const int p2z = nz + s2[i][2];
+
+        const int cx = nx + s1[i][0] + s2[i][0];
+        const int cy = ny + s1[i][1] + s2[i][1];
+        const int cz = nz + s1[i][2] + s2[i][2];
+
+        const bool occ1 = isOccludingForAo(chunk, nb, p1x, p1y, p1z);
+        const bool occ2 = isOccludingForAo(chunk, nb, p2x, p2y, p2z);
+        const bool occC = isOccludingForAo(chunk, nb, cx, cy, cz);
+
+        if (selfEmission > 0) {
+            // Blok lampu (Glowstone) sentiasa bersinar terang tanpa bayang sudut gelap
+            aoVals[i] = 3;
+            verts[i].shade = static_cast<uint8_t>(235 + (dirShade > 0.9f ? 20 : 10));
+            verts[i].skyLight = lightToByte(centerSky);
+            verts[i].blockLight = lightToByte(static_cast<int>(selfEmission));
+            continue;
+        }
+
+        const int ao = calcVertexAo(occ1, occ2, occC);
+        aoVals[i] = ao;
+
+        const float finalShade = std::clamp(dirShade * kAoCurve[ao], 0.0f, 1.0f);
+        verts[i].shade = static_cast<uint8_t>(finalShade * 255.0f + 0.5f);
+
+        // Licinkan cahaya langit & cahaya obor daripada 4 sel jiran yang tidak terhalang
+        int skySum = centerSky;
+        int blkSum = centerBlk;
+        int weight = 1;
+
+        if (!occ1) {
+            int ls = 0, lb = 0;
+            sampleLight(chunk, nb, p1x, p1y, p1z, ls, lb);
+            skySum += ls; blkSum += lb; ++weight;
+        }
+        if (!occ2) {
+            int ls = 0, lb = 0;
+            sampleLight(chunk, nb, p2x, p2y, p2z, ls, lb);
+            skySum += ls; blkSum += lb; ++weight;
+        }
+        if (!(occ1 && occ2) && !occC) {
+            int ls = 0, lb = 0;
+            sampleLight(chunk, nb, cx, cy, cz, ls, lb);
+            skySum += ls; blkSum += lb; ++weight;
+        }
+
+        const int avgSky = (skySum + (weight / 2)) / weight;
+        const int avgBlk = (blkSum + (weight / 2)) / weight;
+        verts[i].skyLight = lightToByte(avgSky);
+        verts[i].blockLight = lightToByte(avgBlk);
+    }
+
+    // Putar susunan CCW satu langkah supaya pepenjuru quad selari dengan bayang AO
+    if (aoVals[0] + aoVals[2] < aoVals[1] + aoVals[3]) {
+        out.push_back(verts[1]);
+        out.push_back(verts[2]);
+        out.push_back(verts[3]);
+        out.push_back(verts[0]);
+    } else {
+        out.push_back(verts[0]);
+        out.push_back(verts[1]);
+        out.push_back(verts[2]);
+        out.push_back(verts[3]);
+    }
 }
 
 } // namespace
@@ -123,6 +310,7 @@ void ChunkMesher::buildMesh(
     outMesh.maxY = std::min(chunk.maxNonAirY() + 1, kChunkSizeY);
     outMesh.opaqueVerts.clear();
     outMesh.transVerts.clear();
+    outMesh.torches.clear();
 
     const int maxY = std::min(chunk.maxNonAirY(), kChunkSizeY - 1);
     if (maxY < 0) {
@@ -150,6 +338,17 @@ void ChunkMesher::buildMesh(
                 }
 
                 const BlockDef& def = BlockRegistry::get(blk);
+                if (def.customProp) {
+                    if (blk == BLK_TORCH) {
+                        outMesh.torches.push_back({
+                            static_cast<uint8_t>(x),
+                            static_cast<uint8_t>(y),
+                            static_cast<uint8_t>(z)
+                        });
+                    }
+                    continue;
+                }
+
                 auto& target = def.translucent ? outMesh.transVerts : outMesh.opaqueVerts;
 
                 for (int f = 0; f < 6; ++f) {
@@ -157,7 +356,6 @@ void ChunkMesher::buildMesh(
                     const int ny = y + kDirs[f][1];
                     const int nz = z + kDirs[f][2];
 
-                    // Jangan lukis dasar dunia di bawah y=0
                     if (ny < 0) {
                         continue;
                     }
@@ -166,30 +364,27 @@ void ChunkMesher::buildMesh(
                     bool visible = false;
 
                     if (def.translucent) {
-                        // Air hanya papar permukaan bertemu udara atau blok lutsinar lain (bukan air)
                         visible = (nbBlk == BLK_AIR) ||
                                   (nbBlk != blk && BlockRegistry::isTransparent(nbBlk));
                     } else if (def.transparent) {
-                        // Kaca & daun: sembunyi muka dalaman antara kaca sama jenis,
-                        // tapi kekalkan dedaunan lebat untuk daun
                         if (blk == BLK_GLASS) {
                             visible = (nbBlk != BLK_GLASS) && BlockRegistry::isTransparent(nbBlk);
                         } else {
                             visible = BlockRegistry::isTransparent(nbBlk);
                         }
                     } else {
-                        // Blok legap biasa: lukis hanya jika jiran lutsinar / udara
                         visible = BlockRegistry::isTransparent(nbBlk);
                     }
 
                     if (visible) {
-                        pushQuad(
+                        pushLitQuad(
                             target,
-                            static_cast<uint8_t>(x),
-                            static_cast<uint8_t>(y),
-                            static_cast<uint8_t>(z),
+                            chunk,
+                            neighbors,
+                            x, y, z,
                             f,
-                            BlockRegistry::tileForFace(blk, f)
+                            BlockRegistry::tileForFace(blk, f),
+                            def.lightEmission
                         );
                     }
                 }

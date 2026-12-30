@@ -1,5 +1,6 @@
 #include "world/World.h"
 #include "world/BlockRegistry.h"
+#include "world/Lighting.h"
 #include "core/AndroidLog.h"
 
 #include <algorithm>
@@ -19,7 +20,7 @@ int World::floorMod16(int v) {
 World::World(uint32_t seed)
     : generator_(seed) {
     workerThread_ = std::thread(&World::workerLoop, this);
-    KM_LOGI("World Fasa 4 dimulakan (seed=%u, RD=%d)", seed, renderDistance_);
+    KM_LOGI("World Fasa 6 (Cahaya Voxel) dimulakan (seed=%u, RD=%d)", seed, renderDistance_);
 }
 
 World::~World() {
@@ -33,7 +34,7 @@ World::~World() {
         workerThread_.join();
     }
     chunks_.clear();
-    KM_LOGI("World Fasa 4 ditamatkan dengan bersih");
+    KM_LOGI("World Fasa 6 ditamatkan dengan bersih");
 }
 
 void World::setRenderDistance(int radiusChunks) {
@@ -60,6 +61,19 @@ void World::primeSpawnArea(int centerCx, int centerCz) {
             chunk->markDirty();
             chunks_[key] = std::move(chunk);
         }
+    }
+    // Selaraskan cahaya merentas sempadan antara 3x3 chunk teras permulaan
+    std::unordered_set<int64_t> touched;
+    for (int dz = -1; dz <= 1; ++dz) {
+        for (int dx = -1; dx <= 1; ++dx) {
+            if (Chunk* ch = findChunk(centerCx + dx, centerCz + dz)) {
+                Lighting::propagateBordersForNewChunk(*this, *ch, touched);
+            }
+        }
+    }
+    for (int64_t key : touched) {
+        auto it = chunks_.find(key);
+        if (it != chunks_.end()) it->second->markDirty();
     }
     needsRescan_ = true;
 }
@@ -204,7 +218,16 @@ void World::integrateReadyChunks(int centerCx, int centerCz, int maxPerFrame) {
 
         const int64_t key = ready->key();
         ready->markDirty();
+        Chunk* inserted = ready.get();
         chunks_[key] = std::move(ready);
+
+        // Sebarkan cahaya merentas sempadan chunk baharu dengan jiran yang sedia ada
+        std::unordered_set<int64_t> touched;
+        Lighting::propagateBordersForNewChunk(*this, *inserted, touched);
+        for (int64_t tk : touched) {
+            auto it = chunks_.find(tk);
+            if (it != chunks_.end()) it->second->markDirty();
+        }
 
         // Tandakan 4 chunk jiran supaya muka sempadan disemak semula (hilang dinding celah)
         if (Chunk* n = findChunk(cx + 1, cz)) n->markDirty();
@@ -327,7 +350,19 @@ void World::setBlockWorld(int wx, int wy, int wz, uint8_t blockId) {
     }
     const int lx = floorMod16(wx);
     const int lz = floorMod16(wz);
+    const uint8_t oldBlockId = chunk->getBlock(lx, wy, lz);
+    if (oldBlockId == blockId) {
+        return;
+    }
     chunk->setBlock(lx, wy, lz, blockId);
+
+    // Kemas kini cahaya langit & blok BFS merentas sempadan chunk terjejas
+    std::unordered_set<int64_t> touched;
+    Lighting::updateLightAtBlock(*this, wx, wy, wz, oldBlockId, blockId, touched);
+    for (int64_t tk : touched) {
+        auto it = chunks_.find(tk);
+        if (it != chunks_.end()) it->second->markDirty();
+    }
 
     if (lx == 0) {
         if (Chunk* nb = findChunk(cx - 1, cz)) nb->markDirty();

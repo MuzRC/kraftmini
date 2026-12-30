@@ -16,6 +16,7 @@ public:
 
     void getLookVector(float& outX, float& outY, float& outZ) const;
     void buildViewProjMatrix(float outVp[16]) const;
+    void buildRotationOnlyViewProjMatrix(float outVp[16]) const;
 
     float x() const { return posX_; }
     float y() const { return posY_; }

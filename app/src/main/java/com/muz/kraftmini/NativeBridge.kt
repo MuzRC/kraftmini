@@ -24,6 +24,7 @@ object NativeBridge {
     external fun nativeSetSelectedBlock(blockId: Int)
     external fun nativeBreakTargetBlock()
     external fun nativePlaceTargetBlock()
+    external fun nativeCycleTimeMode(): Int
 
     external fun nativeGetGpuInfo(): String
     external fun nativeGetFps(): Float

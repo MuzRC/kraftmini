@@ -2,6 +2,7 @@
 #include "core/AndroidLog.h"
 
 #include <algorithm>
+#include <cmath>
 #include <vector>
 
 namespace km {
@@ -10,25 +11,40 @@ namespace {
 
 constexpr int kMaxQuadsPerBatch = 8000;
 
+// Elak pow(0.0, ...) kerana sesetengah driver GLES2 Mali-400 tidak menentu pada x=0
 const char* kVertexShaderSrc = R"(
 attribute vec3 aLocalPos;
 attribute float aShade;
+attribute float aSkyLight;
+attribute float aBlockLight;
 attribute vec2 aUv;
 
 uniform mat4 uVp;
 uniform vec3 uChunkOrigin;
 uniform vec3 uCamPos;
+uniform float uSkyBrightness;
+uniform vec3 uSkyTint;
+uniform vec3 uBlockTint;
 
 varying vec2 vUv;
-varying float vShade;
+varying vec3 vLightColor;
 varying float vDist;
 
 void main() {
     vec3 worldPos = aLocalPos + uChunkOrigin;
     vUv = aUv;
-    vShade = aShade;
     vec3 d = worldPos - uCamPos;
     vDist = length(d.xz);
+
+    float s = clamp(aSkyLight, 0.0, 1.0);
+    float skyVal = mix(s * s, s, 0.45) * uSkyBrightness;
+    float b = clamp(aBlockLight, 0.0, 1.0);
+    float blkVal = mix(b * b, b, 0.55);
+
+    vec3 combined = max(uSkyTint * skyVal, uBlockTint * blkVal);
+    combined = max(combined, vec3(0.05, 0.055, 0.075));
+
+    vLightColor = combined * aShade;
     gl_Position = uVp * vec4(worldPos, 1.0);
 }
 )";
@@ -41,7 +57,7 @@ uniform vec3 uFogColor;
 uniform vec2 uFogRange;
 
 varying vec2 vUv;
-varying float vShade;
+varying vec3 vLightColor;
 varying float vDist;
 
 void main() {
@@ -49,10 +65,36 @@ void main() {
     if (tex.a < 0.25) {
         discard;
     }
-    vec3 lit = tex.rgb * vShade;
+    vec3 lit = tex.rgb * vLightColor;
     float fogFactor = clamp((vDist - uFogRange.x) / max(uFogRange.y - uFogRange.x, 1.0), 0.0, 1.0);
     vec3 finalRgb = mix(lit, uFogColor, fogFactor);
     gl_FragColor = vec4(finalRgb, tex.a);
+}
+)";
+
+const char* kTorchVertSrc = R"(
+attribute vec3 aPos;
+attribute vec3 aColor;
+uniform mat4 uVp;
+uniform vec3 uOffset;
+uniform float uFlicker;
+varying vec3 vColor;
+void main() {
+    vec3 p = aPos;
+    // Bahagian api di atas y > 0.62 berkelip halus
+    if (p.y > 0.63) {
+        p.y = 0.625 + (p.y - 0.625) * uFlicker;
+    }
+    vColor = aColor;
+    gl_Position = uVp * vec4(p + uOffset, 1.0);
+}
+)";
+
+const char* kTorchFragSrc = R"(
+precision mediump float;
+varying vec3 vColor;
+void main() {
+    gl_FragColor = vec4(vColor, 1.0);
 }
 )";
 
@@ -73,6 +115,37 @@ void main() {
 }
 )";
 
+void pushBox(
+    std::vector<float>& out,
+    float x0, float y0, float z0,
+    float x1, float y1, float z1,
+    float rTop, float gTop, float bTop,
+    float rSide, float gSide, float bSide
+) {
+    auto v = [&](float x, float y, float z, float r, float g, float b) {
+        out.push_back(x); out.push_back(y); out.push_back(z);
+        out.push_back(r); out.push_back(g); out.push_back(b);
+    };
+    // +Y Atas
+    v(x0, y1, z1, rTop, gTop, bTop); v(x1, y1, z1, rTop, gTop, bTop); v(x1, y1, z0, rTop, gTop, bTop);
+    v(x0, y1, z1, rTop, gTop, bTop); v(x1, y1, z0, rTop, gTop, bTop); v(x0, y1, z0, rTop, gTop, bTop);
+    // -Y Bawah
+    v(x0, y0, z0, rSide, gSide, bSide); v(x1, y0, z0, rSide, gSide, bSide); v(x1, y0, z1, rSide, gSide, bSide);
+    v(x0, y0, z0, rSide, gSide, bSide); v(x1, y0, z1, rSide, gSide, bSide); v(x0, y0, z1, rSide, gSide, bSide);
+    // +Z Depan
+    v(x0, y0, z1, rSide, gSide, bSide); v(x1, y0, z1, rSide, gSide, bSide); v(x1, y1, z1, rSide, gSide, bSide);
+    v(x0, y0, z1, rSide, gSide, bSide); v(x1, y1, z1, rSide, gSide, bSide); v(x0, y1, z1, rSide, gSide, bSide);
+    // -Z Belakang
+    v(x1, y0, z0, rSide, gSide, bSide); v(x0, y0, z0, rSide, gSide, bSide); v(x0, y1, z0, rSide, gSide, bSide);
+    v(x1, y0, z0, rSide, gSide, bSide); v(x0, y1, z0, rSide, gSide, bSide); v(x1, y1, z0, rSide, gSide, bSide);
+    // +X Kanan
+    v(x1, y0, z1, rSide, gSide, bSide); v(x1, y0, z0, rSide, gSide, bSide); v(x1, y1, z0, rSide, gSide, bSide);
+    v(x1, y0, z1, rSide, gSide, bSide); v(x1, y1, z0, rSide, gSide, bSide); v(x1, y1, z1, rSide, gSide, bSide);
+    // -X Kiri
+    v(x0, y0, z0, rSide, gSide, bSide); v(x0, y0, z1, rSide, gSide, bSide); v(x0, y1, z1, rSide, gSide, bSide);
+    v(x0, y0, z0, rSide, gSide, bSide); v(x0, y1, z1, rSide, gSide, bSide); v(x0, y1, z0, rSide, gSide, bSide);
+}
+
 } // namespace
 
 GlRenderer::~GlRenderer() {
@@ -86,23 +159,40 @@ bool GlRenderer::init() {
     const char* versionStr = reinterpret_cast<const char*>(glGetString(GL_VERSION));
     gpuInfo_ = std::string("GPU: ") + (rendererStr ? rendererStr : "Unknown") +
                " | " + (versionStr ? versionStr : "GLES2");
-    KM_LOGI("OpenGL ES 2.0 initialized (Phase 5 Physics + Block Edit): %s", gpuInfo_.c_str());
+    KM_LOGI("OpenGL ES 2.0 initialized (Phase 6 Lighting + Day/Night): %s", gpuInfo_.c_str());
+
+    sky_.init();
 
     program_ = linkProgram(kVertexShaderSrc, kFragmentShaderSrc);
     if (program_ == 0) {
-        KM_LOGE("Failed to link terrain shader program");
+        KM_LOGE("Failed to link lit terrain shader program");
         return false;
     }
 
     attrLocalPos_ = glGetAttribLocation(program_, "aLocalPos");
     attrShade_ = glGetAttribLocation(program_, "aShade");
+    attrSkyLight_ = glGetAttribLocation(program_, "aSkyLight");
+    attrBlockLight_ = glGetAttribLocation(program_, "aBlockLight");
     attrUv_ = glGetAttribLocation(program_, "aUv");
     uniVp_ = glGetUniformLocation(program_, "uVp");
     uniChunkOrigin_ = glGetUniformLocation(program_, "uChunkOrigin");
     uniCamPos_ = glGetUniformLocation(program_, "uCamPos");
     uniFogColor_ = glGetUniformLocation(program_, "uFogColor");
     uniFogRange_ = glGetUniformLocation(program_, "uFogRange");
+    uniSkyBrightness_ = glGetUniformLocation(program_, "uSkyBrightness");
+    uniSkyTint_ = glGetUniformLocation(program_, "uSkyTint");
+    uniBlockTint_ = glGetUniformLocation(program_, "uBlockTint");
     uniAtlas_ = glGetUniformLocation(program_, "uAtlas");
+
+    torchProgram_ = linkProgram(kTorchVertSrc, kTorchFragSrc);
+    if (torchProgram_ != 0) {
+        torchAttrPos_ = glGetAttribLocation(torchProgram_, "aPos");
+        torchAttrColor_ = glGetAttribLocation(torchProgram_, "aColor");
+        torchUniVp_ = glGetUniformLocation(torchProgram_, "uVp");
+        torchUniOffset_ = glGetUniformLocation(torchProgram_, "uOffset");
+        torchUniFlicker_ = glGetUniformLocation(torchProgram_, "uFlicker");
+        createTorchVbo();
+    }
 
     lineProgram_ = linkProgram(kLineVertexShaderSrc, kLineFragmentShaderSrc);
     if (lineProgram_ != 0) {
@@ -195,27 +285,49 @@ void GlRenderer::createSharedQuadIbo() {
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
 }
 
+void GlRenderer::createTorchVbo() {
+    if (torchVbo_ != 0) {
+        glDeleteBuffers(1, &torchVbo_);
+        torchVbo_ = 0;
+    }
+    std::vector<float> verts;
+    verts.reserve(72 * 6);
+    // Batang kayu obor (2/16 x 10/16 x 2/16) di tengah blok
+    pushBox(verts, 0.4375f, 0.0f, 0.4375f, 0.5625f, 0.625f, 0.5625f,
+            0.35f, 0.25f, 0.14f,  0.52f, 0.36f, 0.20f);
+    // Kepala api bercahaya kuning-jingga (terang walau malam)
+    pushBox(verts, 0.415f, 0.625f, 0.415f, 0.585f, 0.80f, 0.585f,
+            1.00f, 0.96f, 0.72f,  1.00f, 0.68f, 0.18f);
+
+    torchVertCount_ = static_cast<int>(verts.size() / 6u);
+    glGenBuffers(1, &torchVbo_);
+    glBindBuffer(GL_ARRAY_BUFFER, torchVbo_);
+    glBufferData(
+        GL_ARRAY_BUFFER,
+        static_cast<GLsizeiptr>(verts.size() * sizeof(float)),
+        verts.data(),
+        GL_STATIC_DRAW
+    );
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+}
+
 void GlRenderer::createSelectionBoxVbo() {
     if (lineVbo_ != 0) {
         glDeleteBuffers(1, &lineVbo_);
         lineVbo_ = 0;
     }
-    // Sedikit mengembang untuk mengelak Z-fighting pada depth buffer 16-bit GPU Mali
     constexpr float a = -0.006f;
     constexpr float b =  1.006f;
 
     const float edges[24 * 3] = {
-        // 4 sisi bawah
         a, a, a,  b, a, a,
         b, a, a,  b, a, b,
         b, a, b,  a, a, b,
         a, a, b,  a, a, a,
-        // 4 sisi atas
         a, b, a,  b, b, a,
         b, b, a,  b, b, b,
         b, b, b,  a, b, b,
         a, b, b,  a, b, a,
-        // 4 tiang menegak
         a, a, a,  a, b, a,
         b, a, a,  b, b, a,
         b, a, b,  b, b, b,
@@ -233,6 +345,7 @@ void GlRenderer::uploadChunkMesh(const ChunkMeshData& meshData) {
     entry.cx = meshData.cx;
     entry.cz = meshData.cz;
     entry.maxY = std::max(meshData.maxY, 1);
+    entry.torches = meshData.torches;
 
     entry.opaqueQuads = static_cast<int>(meshData.opaqueVerts.size() / 4u);
     if (entry.opaqueQuads > 0) {
@@ -337,8 +450,16 @@ void GlRenderer::drawQuadBuffer(GLuint vbo, int quadCount) const {
             reinterpret_cast<const void*>(baseByte + 3u)
         );
         glVertexAttribPointer(
-            static_cast<GLuint>(attrUv_), 2, GL_UNSIGNED_SHORT, GL_TRUE, stride,
+            static_cast<GLuint>(attrSkyLight_), 1, GL_UNSIGNED_BYTE, GL_TRUE, stride,
             reinterpret_cast<const void*>(baseByte + 4u)
+        );
+        glVertexAttribPointer(
+            static_cast<GLuint>(attrBlockLight_), 1, GL_UNSIGNED_BYTE, GL_TRUE, stride,
+            reinterpret_cast<const void*>(baseByte + 5u)
+        );
+        glVertexAttribPointer(
+            static_cast<GLuint>(attrUv_), 2, GL_UNSIGNED_SHORT, GL_TRUE, stride,
+            reinterpret_cast<const void*>(baseByte + 6u)
         );
 
         glDrawElements(
@@ -351,7 +472,63 @@ void GlRenderer::drawQuadBuffer(GLuint vbo, int quadCount) const {
     }
 }
 
-void GlRenderer::drawSelectionBox(const float viewProj[16], const TargetSelection& sel) const {
+void GlRenderer::drawTorches(const float viewProj[16], float elapsedSec) const {
+    if (torchProgram_ == 0 || torchVbo_ == 0 || torchVertCount_ <= 0) return;
+
+    bool anyTorch = false;
+    for (const ChunkGpuEntry* entry : visibleScratch_) {
+        if (!entry->torches.empty()) {
+            anyTorch = true;
+            break;
+        }
+    }
+    if (!anyTorch) return;
+
+    const float flicker = 0.90f + 0.16f * std::sin(elapsedSec * 9.5f) +
+                          0.08f * std::sin(elapsedSec * 17.3f);
+
+    glUseProgram(torchProgram_);
+    glUniformMatrix4fv(torchUniVp_, 1, GL_FALSE, viewProj);
+    glUniform1f(torchUniFlicker_, flicker);
+
+    glBindBuffer(GL_ARRAY_BUFFER, torchVbo_);
+    const GLsizei stride = static_cast<GLsizei>(6 * sizeof(float));
+    glEnableVertexAttribArray(static_cast<GLuint>(torchAttrPos_));
+    glEnableVertexAttribArray(static_cast<GLuint>(torchAttrColor_));
+    glVertexAttribPointer(
+        static_cast<GLuint>(torchAttrPos_), 3, GL_FLOAT, GL_FALSE, stride,
+        reinterpret_cast<const void*>(0)
+    );
+    glVertexAttribPointer(
+        static_cast<GLuint>(torchAttrColor_), 3, GL_FLOAT, GL_FALSE, stride,
+        reinterpret_cast<const void*>(3 * sizeof(float))
+    );
+
+    for (const ChunkGpuEntry* entry : visibleScratch_) {
+        if (entry->torches.empty()) continue;
+        const float ox = static_cast<float>(entry->cx * kChunkSizeX);
+        const float oz = static_cast<float>(entry->cz * kChunkSizeZ);
+        for (const TorchPos& tp : entry->torches) {
+            glUniform3f(
+                torchUniOffset_,
+                ox + static_cast<float>(tp.lx),
+                static_cast<float>(tp.ly),
+                oz + static_cast<float>(tp.lz)
+            );
+            glDrawArrays(GL_TRIANGLES, 0, torchVertCount_);
+        }
+    }
+
+    glDisableVertexAttribArray(static_cast<GLuint>(torchAttrPos_));
+    glDisableVertexAttribArray(static_cast<GLuint>(torchAttrColor_));
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+}
+
+void GlRenderer::drawSelectionBox(
+    const float viewProj[16],
+    const TargetSelection& sel,
+    float skyBrightness
+) const {
     if (!sel.active || lineProgram_ == 0 || lineVbo_ == 0) {
         return;
     }
@@ -364,7 +541,12 @@ void GlRenderer::drawSelectionBox(const float viewProj[16], const TargetSelectio
         static_cast<float>(sel.by),
         static_cast<float>(sel.bz)
     );
-    glUniform4f(lineUniColor_, 0.06f, 0.06f, 0.08f, 0.90f);
+    // Tukar garisan luar kepada kelabu cerah waktu malam supaya tetap jelas kelihatan
+    if (skyBrightness < 0.45f) {
+        glUniform4f(lineUniColor_, 0.85f, 0.90f, 0.98f, 0.82f);
+    } else {
+        glUniform4f(lineUniColor_, 0.06f, 0.06f, 0.08f, 0.90f);
+    }
 
     glEnable(GL_BLEND);
     glDepthMask(GL_FALSE);
@@ -386,15 +568,19 @@ void GlRenderer::drawSelectionBox(const float viewProj[16], const TargetSelectio
 
 void GlRenderer::render(
     const float viewProj[16],
+    const float rotOnlyVp[16],
     float camX, float camY, float camZ,
+    float timeOfDay,
+    float elapsedSec,
     const TargetSelection& selection
 ) {
-    constexpr float kSkyR = 0.49f;
-    constexpr float kSkyG = 0.75f;
-    constexpr float kSkyB = 0.99f;
+    const SkyEnvironment env = SkyRenderer::evaluateEnvironment(timeOfDay, elapsedSec);
 
-    glClearColor(kSkyR, kSkyG, kSkyB, 1.0f);
+    glClearColor(env.skyR, env.skyG, env.skyB, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+    // Pas 0: Langit, Bintang, Matahari & Bulan
+    sky_.render(rotOnlyVp, timeOfDay, env);
 
     lastStats_.uploadedChunks = static_cast<int>(chunkMeshes_.size());
     lastStats_.drawnChunks = 0;
@@ -426,8 +612,11 @@ void GlRenderer::render(
     glUseProgram(program_);
     glUniformMatrix4fv(uniVp_, 1, GL_FALSE, viewProj);
     glUniform3f(uniCamPos_, camX, camY, camZ);
-    glUniform3f(uniFogColor_, kSkyR, kSkyG, kSkyB);
+    glUniform3f(uniFogColor_, env.skyR, env.skyG, env.skyB);
     glUniform2f(uniFogRange_, fogNear_, fogFar_);
+    glUniform1f(uniSkyBrightness_, env.skyBrightness);
+    glUniform3f(uniSkyTint_, env.skyTintR, env.skyTintG, env.skyTintB);
+    glUniform3f(uniBlockTint_, env.blockTintR, env.blockTintG, env.blockTintB);
 
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, atlasTex_);
@@ -436,6 +625,8 @@ void GlRenderer::render(
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, sharedIbo_);
     glEnableVertexAttribArray(static_cast<GLuint>(attrLocalPos_));
     glEnableVertexAttribArray(static_cast<GLuint>(attrShade_));
+    glEnableVertexAttribArray(static_cast<GLuint>(attrSkyLight_));
+    glEnableVertexAttribArray(static_cast<GLuint>(attrBlockLight_));
     glEnableVertexAttribArray(static_cast<GLuint>(attrUv_));
 
     // Pas 1: Blok legap & cutout
@@ -472,20 +663,30 @@ void GlRenderer::render(
 
     glDisableVertexAttribArray(static_cast<GLuint>(attrLocalPos_));
     glDisableVertexAttribArray(static_cast<GLuint>(attrShade_));
+    glDisableVertexAttribArray(static_cast<GLuint>(attrSkyLight_));
+    glDisableVertexAttribArray(static_cast<GLuint>(attrBlockLight_));
     glDisableVertexAttribArray(static_cast<GLuint>(attrUv_));
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
     glBindTexture(GL_TEXTURE_2D, 0);
 
-    // Pas 3: Kotak garisan luar blok yang sedang disasar tanda +
-    drawSelectionBox(viewProj, selection);
+    // Pas 3: Obor 3D berkelip
+    drawTorches(viewProj, elapsedSec);
+
+    // Pas 4: Kotak garisan luar blok sasaran
+    drawSelectionBox(viewProj, selection, env.skyBrightness);
 }
 
 void GlRenderer::shutdown() {
+    sky_.shutdown();
     clearChunkMeshes();
     if (sharedIbo_ != 0) {
         glDeleteBuffers(1, &sharedIbo_);
         sharedIbo_ = 0;
+    }
+    if (torchVbo_ != 0) {
+        glDeleteBuffers(1, &torchVbo_);
+        torchVbo_ = 0;
     }
     if (lineVbo_ != 0) {
         glDeleteBuffers(1, &lineVbo_);
@@ -499,10 +700,15 @@ void GlRenderer::shutdown() {
         glDeleteProgram(program_);
         program_ = 0;
     }
+    if (torchProgram_ != 0) {
+        glDeleteProgram(torchProgram_);
+        torchProgram_ = 0;
+    }
     if (lineProgram_ != 0) {
         glDeleteProgram(lineProgram_);
         lineProgram_ = 0;
     }
+    torchVertCount_ = 0;
 }
 
 GLuint GlRenderer::compileShader(GLenum type, const char* source) {

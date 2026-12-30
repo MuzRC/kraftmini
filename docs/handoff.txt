@@ -18,47 +18,60 @@ Lapisan UI   : Kotlin nipis + Android XML View klasik (ringan & jimat RAM)
 - [SELESAI] Fasa 2 / 10 : Kamera 3D orang pertama, kawalan D-Pad mesra budak +
                           multi-sentuh pusing kamera, atlas tekstur 16x16 tunggal
                           (GL_NEAREST), dan pulau diorama ujian.
-- [SELESAI] Fasa 3 / 10 : Sistem Chunk modular 16x128x16 (32 KB/chunk), BlockRegistry,
-                          mampatan bucu 8-bait, shared quad IBO selamat Mali-400,
-                          frustum culling 6-satah & hamparan 5x5 chunk.
+- [SELESAI] Fasa 3 / 10 : Sistem Chunk modular 16x128x16, BlockRegistry, mampatan
+                          bucu, shared quad IBO selamat Mali-400, frustum culling
+                          6-satah & hamparan 5x5 chunk.
 - [SELESAI] Fasa 4 / 10 : Penjana dunia tanpa had (4 bioma, sungai, tasik, gua 3D,
                           pokok rentas chunk), worker thread latar belakang, butang
                           RD 3-6 & perlindungan RAM Android 8 (onTrimMemory).
-- [SEMASA ] Fasa 5 / 10 : SIAP DIJANA (Menunggu push & ujian APK v0.5.x di tablet)
-  Perubahan Utama Fasa 5:
-  1. Fizik Pemain AABB (physics/PlayerController.h/.cpp):
-     - Kotak badan 0.6 x 1.8 blok (mata pada +1.62) dengan peleraian paksi X/Z/Y
-       berasingan supaya tidak tembus dinding atau lantai.
-     - Graviti, pijak tanah, lompat, dan berenang dalam air (BLK_WATER) dengan
-       perlindungan anti-jatuh jika chunk di bawah kaki belum selesai dijana.
-     - Dua mod pergerakan: Jalan (graviti) & Terbang bebas — tukar dengan
-       dwiketuk pantas butang LOMPAT atau tekan butang suis Jalan/Terbang di atas.
-  2. DDA Raycast 3D & Interaksi Blok (physics/Raycast.h/.cpp + Engine.cpp):
-     - Algoritma Amanatides-Woo DDA selamat -ffast-math (jarak capai 5.5 blok).
-     - Pecah blok (lindungi bedrock y=0) & susun blok pada muka sasaran dengan
-       sekatan anti-tersekat dalam kotak badan pemain.
-     - Bina semula mesh chunk & jiran sempadan serta-merta (0-bingkai lengah).
-  3. Bingkai Garisan Luar Blok Disasar (render/GlRenderer.h/.cpp):
-     - Shader GL_LINES khusus dengan pengembangan 0.006 blok elak Z-fighting
-       pada depth buffer 16-bit GPU Mali lama.
-  4. Kawalan Interaksi & Bar Pilihan Cepat 8 Blok (MainActivity, VoxelSurfaceView, XML):
-     - Skrin tengah: seret = pusing kamera, ketuk pantas = susun blok, tekan tahan
-       = pecah blok berulang (gaya MCPE).
-     - Butang khas PECAH & LETAK di kanan bawah untuk lebih mudah ditekan budak.
-     - Bar cepat 8 blok bertekstur sebenar (dipotong terus dari atlas.png) di bawah
-       tengah: Papan Kayu, Rumput, Tanah, Batu Buntar, Kayu Balak, Bata Merah,
-       Kaca & Blok Emas.
-     - Versi GitHub Actions dinaikkan ke v0.5.<run_number> (sedia uji Kemas Kini manual).
+- [SELESAI] Fasa 5 / 10 : Fizik pemain AABB (graviti, lompat, berenang, mod terbang),
+                          DDA Raycast, bingkai sasaran blok & bina/pecah blok.
+- [SEMASA ] Fasa 6 / 10 : SIAP DIJANA (Menunggu push & ujian APK v0.6.x di tablet)
+  Perubahan Utama Fasa 6:
+  1. Storan Cahaya 2-Saluran (world/Chunk.h/.cpp):
+     - Tatasusunan lights_ mampat 1 bait per blok (4-bit skyLight 0..15 +
+       4-bit blockLight 0..15 = 32 KB/chunk; jumlah blok+cahaya 64 KB/chunk).
+  2. Enjin Cahaya BFS Flood-Fill (world/Lighting.h/.cpp):
+     - Kiraan cahaya langit & lampu setempat dijalankan terus di worker thread.
+     - Penyebaran merentas sempadan apabila chunk baharu dicantum ke dunia.
+     - Kemas kini tambah+padam BFS dunia tempatan (had langkah selamat CPU lama)
+       setiap kali blok dipecah atau diletak.
+  3. Ambient Occlusion (AO) & Cahaya Bucu Licin (world/ChunkMesher.h/.cpp):
+     - Bucu dinaik taraf ke 12-bait (skyLight & blockLight disimpan terus 0..255
+       tanpa bitshift GLSL ES 1.00 yang tidak disokong GLES 2.0).
+     - Pengiraan AO 4-tahap pada setiap bucu + putaran pepenjuru quad automatik.
+  4. Kitaran Siang-Malam & Langit Dinamik (render/SkyRenderer.h/.cpp + Engine):
+     - Matahari, bulan, halo lembut & 120 bintang (diputar ikut kamera tanpa
+       terjemahan) + kabus ufuk & tint cahaya berubah lancar (240 saat/kitaran).
+     - Butang kanan atas "Auto / Siang / Senja / Malam" untuk terus uji suasana
+       malam serta cahaya obor/glowstone + jam HH:MM pada panel statistik.
+  5. Blok Sumber Cahaya Baharu (BlockRegistry, atlas.png, GlRenderer, Hotbar):
+     - Jubin baharu atlas.png: Tile 16 (Glowstone, cahaya 15) & Tile 17 (Obor,
+       cahaya 14) tanpa mengubah jubin 0..15 sedia ada.
+     - Obor dilukis sebagai model 3D batang kayu + api berkelip (tidak menghalang
+       laluan pemain). Kotak bingkai sasaran bertukar kelabu cerah waktu malam.
+     - Bar cepat kini 10 blok (termasuk Obor & Glowstone) dalam HorizontalScrollView.
+     - Pondok permulaan ditambah lampu Glowstone bumbung & 3 Obor.
+     - Shader terrain bebas pow(0.0, ...) bagi mengelakkan ralat driver Mali-400.
 
-[FAIL DITAMBAH / DIKEMASKINI DALAM FASA 5]
-(Fail Fasa 1-4 yang tidak berubah seperti World.h/.cpp, WorldGen, Chunk, ChunkMesher,
- BlockRegistry, atlas.png & updater/ tidak disertakan semula dalam ZIP Fasa 5)
+[FAIL DITAMBAH / DIKEMASKINI DALAM FASA 6]
+(Fail Fasa 1-5 yang tidak berubah seperti updater/, World.h, WorldGen.h, Raycast,
+ PlayerController, VoxelSurfaceView, AssetTextureLoader tidak disertakan semula)
 * DIKEMASKINI: .github/workflows/build-apk.yml
+* DIKEMASKINI: app/src/main/assets/textures/atlas.png
 * DIKEMASKINI: app/src/main/cpp/CMakeLists.txt
-* BARU       : app/src/main/cpp/physics/Raycast.h
-* BARU       : app/src/main/cpp/physics/Raycast.cpp
-* BARU       : app/src/main/cpp/physics/PlayerController.h
-* BARU       : app/src/main/cpp/physics/PlayerController.cpp
+* DIKEMASKINI: app/src/main/cpp/world/BlockRegistry.h
+* DIKEMASKINI: app/src/main/cpp/world/BlockRegistry.cpp
+* DIKEMASKINI: app/src/main/cpp/world/Chunk.h
+* DIKEMASKINI: app/src/main/cpp/world/Chunk.cpp
+* BARU       : app/src/main/cpp/world/Lighting.h
+* BARU       : app/src/main/cpp/world/Lighting.cpp
+* DIKEMASKINI: app/src/main/cpp/world/ChunkMesher.h
+* DIKEMASKINI: app/src/main/cpp/world/ChunkMesher.cpp
+* DIKEMASKINI: app/src/main/cpp/world/WorldGen.cpp
+* DIKEMASKINI: app/src/main/cpp/world/World.cpp
+* BARU       : app/src/main/cpp/render/SkyRenderer.h
+* BARU       : app/src/main/cpp/render/SkyRenderer.cpp
 * DIKEMASKINI: app/src/main/cpp/render/Camera.h
 * DIKEMASKINI: app/src/main/cpp/render/Camera.cpp
 * DIKEMASKINI: app/src/main/cpp/render/GlRenderer.h
@@ -66,18 +79,12 @@ Lapisan UI   : Kotlin nipis + Android XML View klasik (ringan & jimat RAM)
 * DIKEMASKINI: app/src/main/cpp/core/Engine.h
 * DIKEMASKINI: app/src/main/cpp/core/Engine.cpp
 * DIKEMASKINI: app/src/main/cpp/jni/NativeEntry.cpp
-* BARU       : app/src/main/res/drawable/bg_action_break.xml
-* BARU       : app/src/main/res/drawable/bg_action_place.xml
-* BARU       : app/src/main/res/drawable/bg_hotbar_slot.xml
-* BARU       : app/src/main/res/drawable/bg_hotbar_slot_selected.xml
-* DIKEMASKINI: app/src/main/res/layout/activity_main.xml
-* DIKEMASKINI: app/src/main/java/com/muz/kraftmini/AssetTextureLoader.kt
 * DIKEMASKINI: app/src/main/java/com/muz/kraftmini/NativeBridge.kt
-* DIKEMASKINI: app/src/main/java/com/muz/kraftmini/VoxelSurfaceView.kt
 * DIKEMASKINI: app/src/main/java/com/muz/kraftmini/MainActivity.kt
+* DIKEMASKINI: app/src/main/res/layout/activity_main.xml
 * DIKEMASKINI: docs/handoff.txt
 
-[STRUKTUR FAIL PENUH KUMULATIF (FASA 1 HINGGA FASA 5)]
+[STRUKTUR FAIL PENUH KUMULATIF (FASA 1 HINGGA FASA 6)]
 .github/workflows/build-apk.yml
 .gitignore
 build.gradle.kts
@@ -116,12 +123,16 @@ app/src/main/cpp/core/Engine.h
 app/src/main/cpp/core/Engine.cpp
 app/src/main/cpp/render/Camera.h
 app/src/main/cpp/render/Camera.cpp
+app/src/main/cpp/render/SkyRenderer.h
+app/src/main/cpp/render/SkyRenderer.cpp
 app/src/main/cpp/render/GlRenderer.h
 app/src/main/cpp/render/GlRenderer.cpp
 app/src/main/cpp/world/BlockRegistry.h
 app/src/main/cpp/world/BlockRegistry.cpp
 app/src/main/cpp/world/Chunk.h
 app/src/main/cpp/world/Chunk.cpp
+app/src/main/cpp/world/Lighting.h
+app/src/main/cpp/world/Lighting.cpp
 app/src/main/cpp/world/ChunkMesher.h
 app/src/main/cpp/world/ChunkMesher.cpp
 app/src/main/cpp/world/WorldGen.h
@@ -134,15 +145,16 @@ app/src/main/cpp/physics/PlayerController.h
 app/src/main/cpp/physics/PlayerController.cpp
 app/src/main/cpp/jni/NativeEntry.cpp
 
-[SEMAKAN UJIAN FASA 5 DI TABLET ANDROID 8]
-1. Kemas kini terus melalui butang "Kemas Kini" (v0.4.x -> v0.5.x) atau pasang APK.
-2. Watak terus berdiri atas tanah di hadapan pondok; jalan & lompat panjat blok berfungsi.
-3. Bingkai hitam muncul pada blok yang disasar tanda +; nama blok keluar di HUD.
-4. Uji ketuk skrin / butang LETAK untuk bina dinding & tahan skrin / PECAH untuk gali.
-5. Dwiketuk LOMPAT (atau tekan suis Jalan/Terbang) untuk uji mod terbang naik/turun.
+[SEMAKAN UJIAN FASA 6 DI TABLET ANDROID 8]
+1. Kemas kini terus melalui butang "Kemas Kini" (v0.5.x -> v0.6.x) atau pasang APK.
+2. Tekan butang "Auto" -> "Senja" -> "Malam": bintang, bulan & langit gelap muncul.
+3. Pondok permulaan menyala terang melalui Obor berkelip & lampu Glowstone bumbung.
+4. Pilih Obor atau Glowstone pada bar bawah (tatal ke kanan jika skrin kecil), letak
+   dalam gua atau tepi rumah — cahaya jingga hangat terus menerangi kawasan sekeliling.
+5. Bucu blok & dinding pondok menunjukkan bayang sudut lembut (Ambient Occlusion).
 
-[PELAN FASA SETERUSNYA (FASA 6 / 10)]
-- Sistem pencahayaan voxel sebenar: cahaya langit (sky light), cahaya obor/glowstone
-  (block light flood-fill 0..15) dan Ambient Occlusion (AO) pada bucu blok.
-- Kitaran siang-malam (warna langit, matahari/bulan & kecerahan dunia berubah lancar)
-  serta blok sumber cahaya baharu (Obor / Lampu Glowstone) untuk menerangi gua & rumah.
+[PELAN FASA SETERUSNYA (FASA 7 / 10)]
+- Skrin Menu Utama ringan (MAIN, DUNIA BARU: Creative/Survival & Jenis Peta
+  Bukit/Tanah Rata, TETAPAN) sebelum masuk ke dunia permainan.
+- Sistem Beg/Inventory penuh (semua blok tersedia + suis Creative/Survival),
+  Crafting 2x2 / 3x3 ringkas berasaskan resipi data & ikon blok penuh.

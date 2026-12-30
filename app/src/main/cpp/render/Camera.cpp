@@ -90,6 +90,41 @@ void Camera::getLookVector(float& outX, float& outY, float& outZ) const {
     outZ = -std::cos(yaw_) * cosP;
 }
 
+void Camera::buildRotationOnlyViewProjMatrix(float outVp[16]) const {
+    float fx = 0.0f, fy = 0.0f, fz = -1.0f;
+    getLookVector(fx, fy, fz);
+
+    float rx = -fz;
+    float ry = 0.0f;
+    float rz = fx;
+    const float rLen = std::sqrt(rx * rx + rz * rz);
+    if (rLen > 1e-5f) {
+        rx /= rLen;
+        rz /= rLen;
+    } else {
+        rx = 1.0f;
+        rz = 0.0f;
+    }
+
+    const float ux = ry * fz - rz * fy;
+    const float uy = rz * fx - rx * fz;
+    const float uz = rx * fy - ry * fx;
+
+    const float bx = -fx;
+    const float by = -fy;
+    const float bz = -fz;
+
+    float view[16];
+    view[0] = rx;   view[4] = ry;   view[8]  = rz;   view[12] = 0.0f;
+    view[1] = ux;   view[5] = uy;   view[9]  = uz;   view[13] = 0.0f;
+    view[2] = bx;   view[6] = by;   view[10] = bz;   view[14] = 0.0f;
+    view[3] = 0.0f; view[7] = 0.0f; view[11] = 0.0f; view[15] = 1.0f;
+
+    float proj[16];
+    mat4Perspective(proj, fovYRad_, aspect_, 0.5f, 64.0f);
+    mat4Multiply(outVp, proj, view);
+}
+
 void Camera::buildViewProjMatrix(float outVp[16]) const {
     float fx = 0.0f, fy = 0.0f, fz = -1.0f;
     getLookVector(fx, fy, fz);

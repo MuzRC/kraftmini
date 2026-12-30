@@ -1,5 +1,6 @@
 #include "world/WorldGen.h"
 #include "world/BlockRegistry.h"
+#include "world/Lighting.h"
 
 #include <algorithm>
 #include <cmath>
@@ -243,6 +244,9 @@ void WorldGen::generateChunk(Chunk& chunk) const {
 
     // Pondok mercu tanda permulaan berhampiran (0..4, 0..4)
     stampSpawnCottageIfOverlaps(chunk);
+
+    // Kira cahaya langit & obor/glowstone setempat terus di worker thread (0 ms beban render)
+    Lighting::computeChunkLocalLight(chunk);
 }
 
 void WorldGen::stampTreesForChunk(Chunk& chunk) const {
@@ -368,11 +372,15 @@ void WorldGen::stampSpawnCottageIfOverlaps(Chunk& chunk) const {
             setIfLocal(wx, baseY + 4, wz, BLK_PLANKS);
         }
     }
-    // Pintu masuk menghadap +Z + dua blok emas penanda
+    // Pintu masuk menghadap +Z, dua blok emas berobor & lampu glowstone bumbung
     setIfLocal(2, baseY + 1, 4, BLK_AIR);
     setIfLocal(2, baseY + 2, 4, BLK_AIR);
     setIfLocal(-1, baseY + 1, 5, BLK_GOLD);
     setIfLocal(5, baseY + 1, 5, BLK_GOLD);
+    setIfLocal(-1, baseY + 2, 5, BLK_TORCH);
+    setIfLocal(5, baseY + 2, 5, BLK_TORCH);
+    setIfLocal(2, baseY + 4, 2, BLK_GLOWSTONE);
+    setIfLocal(1, baseY + 1, 1, BLK_TORCH);
 }
 
 } // namespace km

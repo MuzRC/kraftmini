@@ -9,9 +9,11 @@ add_library(kraftmini SHARED
     jni/NativeEntry.cpp
     core/Engine.cpp
     render/Camera.cpp
+    render/SkyRenderer.cpp
     render/GlRenderer.cpp
     world/BlockRegistry.cpp
     world/Chunk.cpp
+    world/Lighting.cpp
     world/ChunkMesher.cpp
     world/WorldGen.cpp
     world/World.cpp

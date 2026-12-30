@@ -1,5 +1,6 @@
 #pragma once
 
+#include "render/SkyRenderer.h"
 #include "world/ChunkMesher.h"
 
 #include <GLES2/gl2.h>
@@ -42,7 +43,10 @@ public:
 
     void render(
         const float viewProj[16],
+        const float rotOnlyVp[16],
         float camX, float camY, float camZ,
+        float timeOfDay,
+        float elapsedSec,
         const TargetSelection& selection
     );
     void shutdown();
@@ -59,6 +63,7 @@ private:
         int opaqueQuads = 0;
         GLuint transVbo = 0;
         int transQuads = 0;
+        std::vector<TorchPos> torches;
     };
 
     struct FrustumPlane {
@@ -70,25 +75,44 @@ private:
     void createFallbackAtlas();
     void createSharedQuadIbo();
     void createSelectionBoxVbo();
+    void createTorchVbo();
     void drawQuadBuffer(GLuint vbo, int quadCount) const;
-    void drawSelectionBox(const float viewProj[16], const TargetSelection& sel) const;
+    void drawTorches(const float viewProj[16], float elapsedSec) const;
+    void drawSelectionBox(const float viewProj[16], const TargetSelection& sel, float skyBrightness) const;
 
     static void extractFrustumPlanes(const float vp[16], FrustumPlane planes[6]);
     static bool isChunkVisible(const FrustumPlane planes[6], int cx, int cz, int maxY);
 
-    // Shader terrain bertekstur
+    SkyRenderer sky_;
+
+    // Shader terrain bertekstur & bercahaya (12-bait ChunkVertex)
     GLuint program_ = 0;
     GLuint sharedIbo_ = 0;
     GLuint atlasTex_ = 0;
     GLint attrLocalPos_ = -1;
     GLint attrShade_ = -1;
+    GLint attrSkyLight_ = -1;
+    GLint attrBlockLight_ = -1;
     GLint attrUv_ = -1;
     GLint uniVp_ = -1;
     GLint uniChunkOrigin_ = -1;
     GLint uniCamPos_ = -1;
     GLint uniFogColor_ = -1;
     GLint uniFogRange_ = -1;
+    GLint uniSkyBrightness_ = -1;
+    GLint uniSkyTint_ = -1;
+    GLint uniBlockTint_ = -1;
     GLint uniAtlas_ = -1;
+
+    // Shader model obor 3D (batang kayu + api berkelip)
+    GLuint torchProgram_ = 0;
+    GLuint torchVbo_ = 0;
+    int torchVertCount_ = 0;
+    GLint torchAttrPos_ = -1;
+    GLint torchAttrColor_ = -1;
+    GLint torchUniVp_ = -1;
+    GLint torchUniOffset_ = -1;
+    GLint torchUniFlicker_ = -1;
 
     // Shader kotak bingkai sasaran blok (GL_LINES)
     GLuint lineProgram_ = 0;

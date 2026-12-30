@@ -20,7 +20,9 @@ enum BlockId : uint8_t {
     BLK_BEDROCK     = 12,
     BLK_GOLD        = 13,
     BLK_DIAMOND_ORE = 14,
-    BLK_COUNT       = 15
+    BLK_TORCH       = 15,
+    BLK_GLOWSTONE   = 16,
+    BLK_COUNT       = 17
 };
 
 enum FaceDir : int {
@@ -38,8 +40,11 @@ struct BlockDef {
     uint8_t tileBottom;
     uint8_t tileSide;
     bool solid;
-    bool transparent;   // Membenarkan muka jiran kelihatan
-    bool translucent;   // Perlu pas adunan alpha (contoh: air)
+    bool transparent;       // Membenarkan muka jiran kelihatan & cahaya menembus
+    bool translucent;       // Perlu pas adunan alpha (contoh: air)
+    uint8_t lightEmission;  // 0..15 (obor=14, glowstone=15)
+    uint8_t lightAtten;     // Pengurangan cahaya bila menembus blok lutsinar (air=2, daun=1)
+    bool customProp;        // Lukis sebagai model 3D khas (bukan kubus penuh), contoh: obor
 };
 
 class BlockRegistry {
@@ -49,6 +54,9 @@ public:
     static bool isSolid(uint8_t blockId);
     static bool isTransparent(uint8_t blockId);
     static bool isTranslucent(uint8_t blockId);
+    static uint8_t lightEmission(uint8_t blockId);
+    static uint8_t lightAttenuation(uint8_t blockId);
+    static bool isCustomProp(uint8_t blockId);
 };
 
 } // namespace km

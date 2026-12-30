@@ -12,7 +12,7 @@ Engine::Engine()
     world_->setRenderDistance(4);
     world_->primeSpawnArea(0, 0);
     resetPlayerToSpawn();
-    KM_LOGI("KraftMini Engine created (Phase 5 AABB Physics + DDA Raycast)");
+    KM_LOGI("KraftMini Engine created (Phase 6 Voxel Lighting + Day/Night)");
 }
 
 Engine::~Engine() {
@@ -119,6 +119,12 @@ void Engine::requestPlaceBlock() {
     if (pendingPlaceCount_ < 4) {
         pendingPlaceCount_++;
     }
+}
+
+int Engine::cycleTimeMode() {
+    const int next = (timeMode_.load() + 1) % 4;
+    timeMode_.store(next);
+    return next;
 }
 
 bool Engine::handleBlockBreak(const RaycastHit& hit) {
@@ -281,9 +287,27 @@ void Engine::onDrawFrame() {
         sel.bz = hit.bz;
     }
 
+    if (!paused_) {
+        elapsedSec_ += dt;
+        const int tm = timeMode_.load();
+        if (tm == 0) {
+            constexpr float kCycleDurationSec = 240.0f; // 4 minit penuh siang-malam
+            timeOfDay_ += dt / kCycleDurationSec;
+            if (timeOfDay_ >= 1.0f) timeOfDay_ -= 1.0f;
+        } else if (tm == 1) {
+            timeOfDay_ = 0.25f; // Tengah hari cerah
+        } else if (tm == 2) {
+            timeOfDay_ = 0.49f; // Senja jingga
+        } else {
+            timeOfDay_ = 0.75f; // Tengah malam (uji obor & glowstone)
+        }
+    }
+
     float vp[16];
+    float rotVp[16];
     camera_.buildViewProjMatrix(vp);
-    renderer_->render(vp, camera_.x(), camera_.y(), camera_.z(), sel);
+    camera_.buildRotationOnlyViewProjMatrix(rotVp);
+    renderer_->render(vp, rotVp, camera_.x(), camera_.y(), camera_.z(), timeOfDay_, elapsedSec_, sel);
 
     fpsAccumSec_ += dt;
     fpsFrames_++;
@@ -303,15 +327,19 @@ void Engine::onDrawFrame() {
         );
 
         const RenderStats rs = renderer_->lastStats();
-        const float ramMb = static_cast<float>(world_->chunkMemoryKB()) / 1024.0f;
+        const float ramMb = static_cast<float>(world_->activeChunkCount() * (kChunkTotalBytes / 1024)) / 1024.0f;
         const char* targetName = hit.hit ? BlockRegistry::get(hit.blockId).name : "-";
-        char statsBuf[144];
+        // Tukar timeOfDay (0.0=06:00, 0.25=12:00, 0.50=18:00, 0.75=00:00) ke jam HH:MM
+        int totalMin = static_cast<int>(timeOfDay_ * 1440.0f + 360.0f) % 1440;
+        int hh = totalMin / 60;
+        int mm = totalMin % 60;
+        char statsBuf[160];
         std::snprintf(
             statsBuf, sizeof(statsBuf),
-            "Chunk: %d (Lukis: %d) | RD: %d | RAM: %.1f MB | Sasar: %s",
+            "Chunk: %d (%d) | %02d:%02d | RAM: %.1f MB | Sasar: %s",
             world_->activeChunkCount(),
             rs.drawnChunks,
-            activeRenderDistance_.load(),
+            hh, mm,
             ramMb,
             targetName
         );

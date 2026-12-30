@@ -38,6 +38,7 @@ public:
     void setSelectedBlock(int blockId);
     void requestBreakBlock();
     void requestPlaceBlock();
+    int cycleTimeMode();
 
     std::string gpuInfo() const;
     std::string playerPosString() const;
@@ -83,6 +84,9 @@ private:
     int fpsFrames_ = 0;
     std::atomic<float> currentFps_{0.0f};
     std::atomic<int> activeRenderDistance_{4};
+    std::atomic<int> timeMode_{0}; // 0=Auto, 1=Siang, 2=Senja, 3=Malam
+    float timeOfDay_ = 0.18f;      // 0.0=fajar, 0.25=tengah hari, 0.5=senja, 0.75=malam
+    float elapsedSec_ = 0.0f;
 };
 
 } // namespace km

@@ -44,7 +44,9 @@ class MainActivity : AppCompatActivity() {
         QuickBlockItem(6, 6, "Kayu Balak"),
         QuickBlockItem(9, 10, "Bata Merah"),
         QuickBlockItem(10, 11, "Kaca"),
-        QuickBlockItem(13, 14, "Blok Emas")
+        QuickBlockItem(13, 14, "Blok Emas"),
+        QuickBlockItem(15, 17, "Obor"),
+        QuickBlockItem(16, 16, "Glowstone")
     )
 
     private lateinit var surfaceView: VoxelSurfaceView
@@ -53,6 +55,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvWorldStats: TextView
     private lateinit var tvDeviceInfo: TextView
 
+    private lateinit var btnTimeCycle: Button
     private lateinit var btnFlyToggle: Button
     private lateinit var btnRenderDist: Button
     private lateinit var btnResetCamera: Button
@@ -115,6 +118,7 @@ class MainActivity : AppCompatActivity() {
         tvWorldStats = findViewById(R.id.tvWorldStats)
         tvDeviceInfo = findViewById(R.id.tvDeviceInfo)
 
+        btnTimeCycle = findViewById(R.id.btnTimeCycle)
         btnFlyToggle = findViewById(R.id.btnFlyToggle)
         btnRenderDist = findViewById(R.id.btnRenderDist)
         btnResetCamera = findViewById(R.id.btnResetCamera)
@@ -154,6 +158,16 @@ class MainActivity : AppCompatActivity() {
         setupQuickHotbar()
         updateRenderDistanceUi(currentRenderDist)
         syncFlyUi(NativeBridge.nativeIsFlying())
+
+        btnTimeCycle.setOnClickListener {
+            val mode = NativeBridge.nativeCycleTimeMode()
+            btnTimeCycle.text = when (mode) {
+                1 -> "Siang"
+                2 -> "Senja"
+                3 -> "Malam"
+                else -> "Auto"
+            }
+        }
 
         btnFlyToggle.setOnClickListener {
             toggleFlyModeAndRefreshUi()
@@ -205,7 +219,7 @@ class MainActivity : AppCompatActivity() {
         val tileIds = quickBlocks.map { it.tileIndex }.toIntArray()
         val tileBitmaps = AssetTextureLoader.loadAtlasTiles(this, tileIds, 64)
         val density = resources.displayMetrics.density
-        val slotPx = (36f * density).toInt()
+        val slotPx = (30f * density).toInt()
         val padPx = (3f * density).toInt()
         val marginPx = (2f * density).toInt()
 

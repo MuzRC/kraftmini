@@ -149,6 +149,12 @@ Java_com_muz_kraftmini_NativeBridge_nativePlaceTargetBlock(JNIEnv*, jobject) {
     }
 }
 
+JNIEXPORT jint JNICALL
+Java_com_muz_kraftmini_NativeBridge_nativeCycleTimeMode(JNIEnv*, jobject) {
+    auto eng = getEngine();
+    return eng ? static_cast<jint>(eng->cycleTimeMode()) : 0;
+}
+
 JNIEXPORT jstring JNICALL
 Java_com_muz_kraftmini_NativeBridge_nativeGetGpuInfo(JNIEnv* env, jobject) {
     std::string info = "Tidak diketahui";
