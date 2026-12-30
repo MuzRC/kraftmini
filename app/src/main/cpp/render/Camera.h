@@ -20,16 +20,16 @@ public:
     float pitch() const { return pitch_; }
 
 private:
-    float posX_ = 0.0f;
-    float posY_ = 4.2f;
-    float posZ_ = 8.5f;
+    float posX_ = 2.5f;
+    float posY_ = 36.5f;
+    float posZ_ = 16.5f;
 
-    float yaw_ = 0.0f;     // 0 = pandang ke -Z
-    float pitch_ = -0.22f; // sedikit tunduk pandang pulau ujian
+    float yaw_ = 0.0f;      // 0 = pandang ke -Z
+    float pitch_ = -0.26f;  // sedikit tunduk melihat dataran & bukit
     float aspect_ = 1.777f;
     float fovYRad_ = 65.0f * (3.14159265f / 180.0f);
     float zNear_ = 0.1f;
-    float zFar_ = 128.0f;
+    float zFar_ = 160.0f;
 };
 
 } // namespace km

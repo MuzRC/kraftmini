@@ -1,164 +1,61 @@
 #include "render/GlRenderer.h"
 #include "core/AndroidLog.h"
 
-#include <cstdlib>
-#include <cstdint>
+#include <algorithm>
 #include <vector>
 
 namespace km {
 
 namespace {
 
+// 8,000 quad = 32,000 bucu (< 32,767 selamat daripada bug signed-short Mali-400)
+constexpr int kMaxQuadsPerBatch = 8000;
+
 const char* kVertexShaderSrc = R"(
-attribute vec3 aPos;
-attribute vec2 aUv;
+attribute vec3 aLocalPos;
 attribute float aShade;
+attribute vec2 aUv;
+
 uniform mat4 uVp;
+uniform vec3 uChunkOrigin;
+uniform vec3 uCamPos;
+
 varying vec2 vUv;
 varying float vShade;
+varying float vDist;
+
 void main() {
+    vec3 worldPos = aLocalPos + uChunkOrigin;
     vUv = aUv;
     vShade = aShade;
-    gl_Position = uVp * vec4(aPos, 1.0);
+    vec3 d = worldPos - uCamPos;
+    vDist = length(d.xz);
+    gl_Position = uVp * vec4(worldPos, 1.0);
 }
 )";
 
 const char* kFragmentShaderSrc = R"(
 precision mediump float;
+
 uniform sampler2D uAtlas;
+uniform vec3 uFogColor;
+uniform vec2 uFogRange;
+
 varying vec2 vUv;
 varying float vShade;
+varying float vDist;
+
 void main() {
     vec4 tex = texture2D(uAtlas, vUv);
     if (tex.a < 0.25) {
         discard;
     }
-    gl_FragColor = vec4(tex.rgb * vShade, tex.a);
+    vec3 lit = tex.rgb * vShade;
+    float fogFactor = clamp((vDist - uFogRange.x) / (uFogRange.y - uFogRange.x), 0.0, 1.0);
+    vec3 finalRgb = mix(lit, uFogColor, fogFactor);
+    gl_FragColor = vec4(finalRgb, tex.a);
 }
 )";
-
-struct VoxelVertex {
-    float x, y, z;
-    float u, v;
-    float shade;
-};
-
-enum BlockId : uint8_t {
-    BLK_AIR = 0,
-    BLK_GRASS = 1,
-    BLK_DIRT = 2,
-    BLK_STONE = 3,
-    BLK_COBBLE = 4,
-    BLK_PLANKS = 5,
-    BLK_LOG = 6,
-    BLK_LEAVES = 7,
-    BLK_SAND = 8,
-    BLK_BRICKS = 9,
-    BLK_GLASS = 10,
-    BLK_WATER = 11,
-    BLK_GOLD = 12,
-    BLK_DIAMOND_ORE = 13
-};
-
-// Arah muka: 0=+Y(Atas), 1=-Y(Bawah), 2=+Z(Depan), 3=-Z(Belakang), 4=+X(Kanan), 5=-X(Kiri)
-int tileIndexForFace(uint8_t blockId, int faceDir) {
-    switch (blockId) {
-        case BLK_GRASS:
-            if (faceDir == 0) return 0; // grass top
-            if (faceDir == 1) return 2; // dirt bottom
-            return 1;                   // grass side
-        case BLK_DIRT:        return 2;
-        case BLK_STONE:       return 3;
-        case BLK_COBBLE:      return 4;
-        case BLK_PLANKS:      return 5;
-        case BLK_LOG:         return (faceDir == 0 || faceDir == 1) ? 7 : 6;
-        case BLK_LEAVES:      return 8;
-        case BLK_SAND:        return 9;
-        case BLK_BRICKS:      return 10;
-        case BLK_GLASS:       return 11;
-        case BLK_WATER:       return 12;
-        case BLK_GOLD:        return 14;
-        case BLK_DIAMOND_ORE: return 15;
-        default:              return 3;
-    }
-}
-
-bool isTransparent(uint8_t blockId) {
-    return blockId == BLK_AIR || blockId == BLK_GLASS || blockId == BLK_LEAVES || blockId == BLK_WATER;
-}
-
-void pushFace(
-    std::vector<VoxelVertex>& out,
-    float x, float y, float z,
-    int faceDir,
-    int tileIdx
-) {
-    constexpr float kGrid = 16.0f;
-    constexpr float kPad = 0.0012f; // Elak garisan bocor tekstur pada GPU Mali lama
-    const int tx = tileIdx % 16;
-    const int ty = tileIdx / 16;
-
-    const float u0 = (static_cast<float>(tx) / kGrid) + kPad;
-    const float u1 = (static_cast<float>(tx + 1) / kGrid) - kPad;
-    const float v0 = (static_cast<float>(ty) / kGrid) + kPad;
-    const float v1 = (static_cast<float>(ty + 1) / kGrid) - kPad;
-
-    float shade = 1.0f;
-    VoxelVertex bl{}, br{}, tr{}, tl{};
-
-    switch (faceDir) {
-        case 0: // +Y Atas
-            shade = 1.00f;
-            bl = {x,     y + 1, z + 1, u0, v1, shade};
-            br = {x + 1, y + 1, z + 1, u1, v1, shade};
-            tr = {x + 1, y + 1, z,     u1, v0, shade};
-            tl = {x,     y + 1, z,     u0, v0, shade};
-            break;
-        case 1: // -Y Bawah
-            shade = 0.56f;
-            bl = {x,     y, z,     u0, v1, shade};
-            br = {x + 1, y, z,     u1, v1, shade};
-            tr = {x + 1, y, z + 1, u1, v0, shade};
-            tl = {x,     y, z + 1, u0, v0, shade};
-            break;
-        case 2: // +Z Depan
-            shade = 0.84f;
-            bl = {x,     y,     z + 1, u0, v1, shade};
-            br = {x + 1, y,     z + 1, u1, v1, shade};
-            tr = {x + 1, y + 1, z + 1, u1, v0, shade};
-            tl = {x,     y + 1, z + 1, u0, v0, shade};
-            break;
-        case 3: // -Z Belakang
-            shade = 0.80f;
-            bl = {x + 1, y,     z, u0, v1, shade};
-            br = {x,     y,     z, u1, v1, shade};
-            tr = {x,     y + 1, z, u1, v0, shade};
-            tl = {x + 1, y + 1, z, u0, v0, shade};
-            break;
-        case 4: // +X Kanan
-            shade = 0.72f;
-            bl = {x + 1, y,     z + 1, u0, v1, shade};
-            br = {x + 1, y,     z,     u1, v1, shade};
-            tr = {x + 1, y + 1, z,     u1, v0, shade};
-            tl = {x + 1, y + 1, z + 1, u0, v0, shade};
-            break;
-        case 5: // -X Kiri
-        default:
-            shade = 0.68f;
-            bl = {x, y,     z,     u0, v1, shade};
-            br = {x, y,     z + 1, u1, v1, shade};
-            tr = {x, y + 1, z + 1, u1, v0, shade};
-            tl = {x, y + 1, z,     u0, v0, shade};
-            break;
-    }
-
-    out.push_back(bl);
-    out.push_back(br);
-    out.push_back(tr);
-    out.push_back(bl);
-    out.push_back(tr);
-    out.push_back(tl);
-}
 
 } // namespace
 
@@ -173,29 +70,32 @@ bool GlRenderer::init() {
     const char* versionStr = reinterpret_cast<const char*>(glGetString(GL_VERSION));
     gpuInfo_ = std::string("GPU: ") + (rendererStr ? rendererStr : "Unknown") +
                " | " + (versionStr ? versionStr : "GLES2");
-    KM_LOGI("OpenGL ES 2.0 initialized (Phase 2): %s", gpuInfo_.c_str());
+    KM_LOGI("OpenGL ES 2.0 initialized (Phase 3 Chunk Engine): %s", gpuInfo_.c_str());
 
     program_ = linkProgram(kVertexShaderSrc, kFragmentShaderSrc);
     if (program_ == 0) {
-        KM_LOGE("Failed to link textured GLES2 shader program");
+        KM_LOGE("Failed to link Phase 3 GLES2 chunk shader program");
         return false;
     }
 
-    attrPos_ = glGetAttribLocation(program_, "aPos");
-    attrUv_ = glGetAttribLocation(program_, "aUv");
+    attrLocalPos_ = glGetAttribLocation(program_, "aLocalPos");
     attrShade_ = glGetAttribLocation(program_, "aShade");
+    attrUv_ = glGetAttribLocation(program_, "aUv");
     uniVp_ = glGetUniformLocation(program_, "uVp");
+    uniChunkOrigin_ = glGetUniformLocation(program_, "uChunkOrigin");
+    uniCamPos_ = glGetUniformLocation(program_, "uCamPos");
+    uniFogColor_ = glGetUniformLocation(program_, "uFogColor");
+    uniFogRange_ = glGetUniformLocation(program_, "uFogRange");
     uniAtlas_ = glGetUniformLocation(program_, "uAtlas");
 
     createFallbackAtlas();
-    buildTestDioramaMesh();
+    createSharedQuadIbo();
 
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LEQUAL);
     glEnable(GL_CULL_FACE);
     glCullFace(GL_BACK);
     glFrontFace(GL_CCW);
-    glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
     return true;
@@ -226,8 +126,6 @@ bool GlRenderer::uploadTextureAtlas(const uint8_t* rgbaPixels, int width, int he
         GL_RGBA, GL_UNSIGNED_BYTE, rgbaPixels
     );
     glBindTexture(GL_TEXTURE_2D, 0);
-
-    KM_LOGI("Uploaded texture atlas (%dx%d)", width, height);
     return true;
 }
 
@@ -239,192 +137,260 @@ void GlRenderer::createFallbackAtlas() {
     uploadTextureAtlas(fallback, 2, 2);
 }
 
-void GlRenderer::buildTestDioramaMesh() {
-    // Grid mini 13x10x13 untuk ujian tekstur, kamera & kawalan sentuh Fasa 2
-    constexpr int kW = 13;
-    constexpr int kH = 10;
-    constexpr int kD = 13;
-    constexpr int kHalfX = kW / 2;
-    constexpr int kHalfZ = kD / 2;
-
-    std::vector<uint8_t> grid(kW * kH * kD, BLK_AIR);
-    auto at = [&](int x, int y, int z) -> uint8_t& {
-        return grid[(y * kD + z) * kW + x];
-    };
-    auto get = [&](int x, int y, int z) -> uint8_t {
-        if (x < 0 || x >= kW || y < 0 || y >= kH || z < 0 || z >= kD) return BLK_AIR;
-        return grid[(y * kD + z) * kW + x];
-    };
-
-    // Tapak pulau (batu + tanah + rumput)
-    for (int z = 0; z < kD; ++z) {
-        for (int x = 0; x < kW; ++x) {
-            at(x, 0, z) = ((x + z) % 5 == 0) ? BLK_DIAMOND_ORE : BLK_STONE;
-            at(x, 1, z) = BLK_DIRT;
-            at(x, 2, z) = BLK_GRASS;
-        }
+void GlRenderer::createSharedQuadIbo() {
+    if (sharedIbo_ != 0) {
+        glDeleteBuffers(1, &sharedIbo_);
+        sharedIbo_ = 0;
+    }
+    std::vector<uint16_t> indices(static_cast<size_t>(kMaxQuadsPerBatch) * 6u);
+    for (int q = 0; q < kMaxQuadsPerBatch; ++q) {
+        const uint16_t v = static_cast<uint16_t>(q * 4);
+        const size_t i = static_cast<size_t>(q) * 6u;
+        indices[i + 0] = v + 0;
+        indices[i + 1] = v + 1;
+        indices[i + 2] = v + 2;
+        indices[i + 3] = v + 0;
+        indices[i + 4] = v + 2;
+        indices[i + 5] = v + 3;
     }
 
-    // Kolam air kecil + tebing pasir di sudut hadapan kiri
-    for (int z = 7; z <= 10; ++z) {
-        for (int x = 1; x <= 4; ++x) {
-            at(x, 2, z) = (x == 1 || x == 4 || z == 7 || z == 10) ? BLK_SAND : BLK_WATER;
-        }
-    }
-
-    // Pokok oak di sebelah kiri belakang
-    const int tx = 3;
-    const int tz = 3;
-    for (int y = 3; y <= 6; ++y) {
-        at(tx, y, tz) = BLK_LOG;
-    }
-    for (int dy = 5; dy <= 7; ++dy) {
-        const int radius = (dy == 7) ? 1 : 2;
-        for (int dz = -radius; dz <= radius; ++dz) {
-            for (int dx = -radius; dx <= radius; ++dx) {
-                if (dy == 5 && (dx == 0 && dz == 0)) continue;
-                if (dy == 6 && (dx == 0 && dz == 0)) continue;
-                if (radius == 2 && (std::abs(dx) == 2 && std::abs(dz) == 2)) continue;
-                at(tx + dx, dy, tz + dz) = BLK_LEAVES;
-            }
-        }
-    }
-    at(tx, 8, tz) = BLK_LEAVES;
-
-    // Pondok ujian kecil (bata, papan kayu, tingkap kaca & blok emas) di sebelah kanan
-    for (int z = 2; z <= 6; ++z) {
-        for (int x = 7; x <= 11; ++x) {
-            at(x, 2, z) = BLK_COBBLE;
-            const bool edge = (x == 7 || x == 11 || z == 2 || z == 6);
-            if (edge) {
-                at(x, 3, z) = BLK_BRICKS;
-                at(x, 4, z) = ((x == 9 && z == 6) || (x == 7 && z == 4)) ? BLK_GLASS : BLK_BRICKS;
-                at(x, 5, z) = BLK_PLANKS;
-            }
-            at(x, 6, z) = BLK_PLANKS;
-        }
-    }
-    // Pintu masuk ringkas di hadapan pondok
-    at(9, 3, 6) = BLK_AIR;
-    at(9, 4, 6) = BLK_AIR;
-    // Blok emas & batu buntar pameran di tengah pulau
-    at(6, 3, 7) = BLK_GOLD;
-    at(6, 3, 8) = BLK_COBBLE;
-
-    std::vector<VoxelVertex> opaqueVerts;
-    std::vector<VoxelVertex> transVerts;
-    opaqueVerts.reserve(8192);
-    transVerts.reserve(1024);
-
-    const int dirs[6][3] = {
-        { 0,  1,  0}, // 0: +Y
-        { 0, -1,  0}, // 1: -Y
-        { 0,  0,  1}, // 2: +Z
-        { 0,  0, -1}, // 3: -Z
-        { 1,  0,  0}, // 4: +X
-        {-1,  0,  0}  // 5: -X
-    };
-
-    for (int y = 0; y < kH; ++y) {
-        for (int z = 0; z < kD; ++z) {
-            for (int x = 0; x < kW; ++x) {
-                const uint8_t blk = get(x, y, z);
-                if (blk == BLK_AIR) continue;
-
-                const bool blkTrans = isTransparent(blk);
-                auto& target = blkTrans ? transVerts : opaqueVerts;
-
-                for (int f = 0; f < 6; ++f) {
-                    const uint8_t nb = get(x + dirs[f][0], y + dirs[f][1], z + dirs[f][2]);
-                    bool visible = false;
-                    if (blkTrans) {
-                        visible = (nb == BLK_AIR) || (nb != blk && isTransparent(nb));
-                    } else {
-                        visible = isTransparent(nb);
-                    }
-                    if (visible) {
-                        pushFace(
-                            target,
-                            static_cast<float>(x - kHalfX),
-                            static_cast<float>(y - 2),
-                            static_cast<float>(z - kHalfZ),
-                            f,
-                            tileIndexForFace(blk, f)
-                        );
-                    }
-                }
-            }
-        }
-    }
-
-    // Gabung blok legap dahulu, diikuti blok lutsinar (air/kaca/daun)
-    opaqueVerts.insert(opaqueVerts.end(), transVerts.begin(), transVerts.end());
-    vertexCount_ = static_cast<GLsizei>(opaqueVerts.size());
-
-    if (vbo_ == 0) {
-        glGenBuffers(1, &vbo_);
-    }
-    glBindBuffer(GL_ARRAY_BUFFER, vbo_);
+    glGenBuffers(1, &sharedIbo_);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, sharedIbo_);
     glBufferData(
-        GL_ARRAY_BUFFER,
-        static_cast<GLsizeiptr>(opaqueVerts.size() * sizeof(VoxelVertex)),
-        opaqueVerts.data(),
+        GL_ELEMENT_ARRAY_BUFFER,
+        static_cast<GLsizeiptr>(indices.size() * sizeof(uint16_t)),
+        indices.data(),
         GL_STATIC_DRAW
     );
-    glBindBuffer(GL_ARRAY_BUFFER, 0);
-
-    KM_LOGI("Diorama Fasa 2 mesh built: %d vertices", vertexCount_);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
 }
 
-void GlRenderer::render(const float viewProj[16]) {
-    glClearColor(0.47f, 0.73f, 0.99f, 1.0f);
+void GlRenderer::uploadChunkMesh(const ChunkMeshData& meshData) {
+    ChunkGpuEntry& entry = chunkMeshes_[meshData.chunkKey];
+    entry.cx = meshData.cx;
+    entry.cz = meshData.cz;
+    entry.maxY = std::max(meshData.maxY, 1);
+
+    // Muat naik buffer legap (termasuk kaca & daun cutout)
+    entry.opaqueQuads = static_cast<int>(meshData.opaqueVerts.size() / 4u);
+    if (entry.opaqueQuads > 0) {
+        if (entry.opaqueVbo == 0) {
+            glGenBuffers(1, &entry.opaqueVbo);
+        }
+        glBindBuffer(GL_ARRAY_BUFFER, entry.opaqueVbo);
+        glBufferData(
+            GL_ARRAY_BUFFER,
+            static_cast<GLsizeiptr>(meshData.opaqueVerts.size() * sizeof(ChunkVertex)),
+            meshData.opaqueVerts.data(),
+            GL_STATIC_DRAW
+        );
+    } else if (entry.opaqueVbo != 0) {
+        glDeleteBuffers(1, &entry.opaqueVbo);
+        entry.opaqueVbo = 0;
+    }
+
+    // Muat naik buffer lutsinar (air)
+    entry.transQuads = static_cast<int>(meshData.transVerts.size() / 4u);
+    if (entry.transQuads > 0) {
+        if (entry.transVbo == 0) {
+            glGenBuffers(1, &entry.transVbo);
+        }
+        glBindBuffer(GL_ARRAY_BUFFER, entry.transVbo);
+        glBufferData(
+            GL_ARRAY_BUFFER,
+            static_cast<GLsizeiptr>(meshData.transVerts.size() * sizeof(ChunkVertex)),
+            meshData.transVerts.data(),
+            GL_STATIC_DRAW
+        );
+    } else if (entry.transVbo != 0) {
+        glDeleteBuffers(1, &entry.transVbo);
+        entry.transVbo = 0;
+    }
+
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+}
+
+void GlRenderer::removeChunkMesh(int64_t chunkKey) {
+    auto it = chunkMeshes_.find(chunkKey);
+    if (it == chunkMeshes_.end()) return;
+    if (it->second.opaqueVbo != 0) glDeleteBuffers(1, &it->second.opaqueVbo);
+    if (it->second.transVbo != 0) glDeleteBuffers(1, &it->second.transVbo);
+    chunkMeshes_.erase(it);
+}
+
+void GlRenderer::clearChunkMeshes() {
+    for (auto& kv : chunkMeshes_) {
+        if (kv.second.opaqueVbo != 0) glDeleteBuffers(1, &kv.second.opaqueVbo);
+        if (kv.second.transVbo != 0) glDeleteBuffers(1, &kv.second.transVbo);
+    }
+    chunkMeshes_.clear();
+}
+
+void GlRenderer::extractFrustumPlanes(const float vp[16], FrustumPlane planes[6]) {
+    // Gribb-Hartmann daripada matriks column-major vp[col * 4 + row]
+    // Left: row3 + row0
+    planes[0] = {vp[3] + vp[0], vp[7] + vp[4], vp[11] + vp[8],  vp[15] + vp[12]};
+    // Right: row3 - row0
+    planes[1] = {vp[3] - vp[0], vp[7] - vp[4], vp[11] - vp[8],  vp[15] - vp[12]};
+    // Bottom: row3 + row1
+    planes[2] = {vp[3] + vp[1], vp[7] + vp[5], vp[11] + vp[9],  vp[15] + vp[13]};
+    // Top: row3 - row1
+    planes[3] = {vp[3] - vp[1], vp[7] - vp[5], vp[11] - vp[9],  vp[15] - vp[13]};
+    // Near: row3 + row2
+    planes[4] = {vp[3] + vp[2], vp[7] + vp[6], vp[11] + vp[10], vp[15] + vp[14]};
+    // Far: row3 - row2
+    planes[5] = {vp[3] - vp[2], vp[7] - vp[6], vp[11] - vp[10], vp[15] - vp[14]};
+}
+
+bool GlRenderer::isChunkVisible(const FrustumPlane planes[6], int cx, int cz, int maxY) {
+    const float minX = static_cast<float>(cx * kChunkSizeX);
+    const float maxX = minX + static_cast<float>(kChunkSizeX);
+    const float minY = 0.0f;
+    const float topY = static_cast<float>(maxY);
+    const float minZ = static_cast<float>(cz * kChunkSizeZ);
+    const float maxZ = minZ + static_cast<float>(kChunkSizeZ);
+
+    for (int i = 0; i < 6; ++i) {
+        const FrustumPlane& p = planes[i];
+        const float px = (p.a >= 0.0f) ? maxX : minX;
+        const float py = (p.b >= 0.0f) ? topY : minY;
+        const float pz = (p.c >= 0.0f) ? maxZ : minZ;
+        if (p.a * px + p.b * py + p.c * pz + p.d < 0.0f) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void GlRenderer::drawQuadBuffer(GLuint vbo, int quadCount) const {
+    if (vbo == 0 || quadCount <= 0) return;
+
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    const GLsizei stride = static_cast<GLsizei>(sizeof(ChunkVertex));
+
+    int offsetQuads = 0;
+    while (offsetQuads < quadCount) {
+        const int batchQuads = std::min(quadCount - offsetQuads, kMaxQuadsPerBatch);
+        const uintptr_t baseByte =
+            static_cast<uintptr_t>(offsetQuads) * 4u * sizeof(ChunkVertex);
+
+        glVertexAttribPointer(
+            static_cast<GLuint>(attrLocalPos_), 3, GL_UNSIGNED_BYTE, GL_FALSE, stride,
+            reinterpret_cast<const void*>(baseByte + 0u)
+        );
+        glVertexAttribPointer(
+            static_cast<GLuint>(attrShade_), 1, GL_UNSIGNED_BYTE, GL_TRUE, stride,
+            reinterpret_cast<const void*>(baseByte + 3u)
+        );
+        glVertexAttribPointer(
+            static_cast<GLuint>(attrUv_), 2, GL_UNSIGNED_SHORT, GL_TRUE, stride,
+            reinterpret_cast<const void*>(baseByte + 4u)
+        );
+
+        glDrawElements(
+            GL_TRIANGLES,
+            static_cast<GLsizei>(batchQuads * 6),
+            GL_UNSIGNED_SHORT,
+            reinterpret_cast<const void*>(0)
+        );
+        offsetQuads += batchQuads;
+    }
+}
+
+void GlRenderer::render(const float viewProj[16], float camX, float camY, float camZ) {
+    constexpr float kSkyR = 0.49f;
+    constexpr float kSkyG = 0.75f;
+    constexpr float kSkyB = 0.99f;
+
+    glClearColor(kSkyR, kSkyG, kSkyB, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-    if (program_ == 0 || vbo_ == 0 || vertexCount_ <= 0) {
+    lastStats_.uploadedChunks = static_cast<int>(chunkMeshes_.size());
+    lastStats_.drawnChunks = 0;
+    lastStats_.drawnQuads = 0;
+
+    if (program_ == 0 || sharedIbo_ == 0 || chunkMeshes_.empty()) {
+        return;
+    }
+
+    FrustumPlane frustum[6];
+    extractFrustumPlanes(viewProj, frustum);
+
+    // Kumpul chunk yang nampak dalam frustum kamera sahaja
+    std::vector<const ChunkGpuEntry*> visibleChunks;
+    visibleChunks.reserve(chunkMeshes_.size());
+    for (const auto& kv : chunkMeshes_) {
+        const ChunkGpuEntry& entry = kv.second;
+        if (isChunkVisible(frustum, entry.cx, entry.cz, entry.maxY)) {
+            visibleChunks.push_back(&entry);
+        }
+    }
+
+    lastStats_.drawnChunks = static_cast<int>(visibleChunks.size());
+    if (visibleChunks.empty()) {
         return;
     }
 
     glUseProgram(program_);
     glUniformMatrix4fv(uniVp_, 1, GL_FALSE, viewProj);
+    glUniform3f(uniCamPos_, camX, camY, camZ);
+    glUniform3f(uniFogColor_, kSkyR, kSkyG, kSkyB);
+    glUniform2f(uniFogRange_, 44.0f, 92.0f);
 
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, atlasTex_);
     glUniform1i(uniAtlas_, 0);
 
-    glBindBuffer(GL_ARRAY_BUFFER, vbo_);
-    const GLsizei stride = static_cast<GLsizei>(sizeof(VoxelVertex));
-
-    glEnableVertexAttribArray(static_cast<GLuint>(attrPos_));
-    glVertexAttribPointer(
-        static_cast<GLuint>(attrPos_), 3, GL_FLOAT, GL_FALSE, stride,
-        reinterpret_cast<const void*>(0)
-    );
-
-    glEnableVertexAttribArray(static_cast<GLuint>(attrUv_));
-    glVertexAttribPointer(
-        static_cast<GLuint>(attrUv_), 2, GL_FLOAT, GL_FALSE, stride,
-        reinterpret_cast<const void*>(3 * sizeof(float))
-    );
-
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, sharedIbo_);
+    glEnableVertexAttribArray(static_cast<GLuint>(attrLocalPos_));
     glEnableVertexAttribArray(static_cast<GLuint>(attrShade_));
-    glVertexAttribPointer(
-        static_cast<GLuint>(attrShade_), 1, GL_FLOAT, GL_FALSE, stride,
-        reinterpret_cast<const void*>(5 * sizeof(float))
-    );
+    glEnableVertexAttribArray(static_cast<GLuint>(attrUv_));
 
-    glDrawArrays(GL_TRIANGLES, 0, vertexCount_);
+    // Pas 1: Blok legap & cutout (depth write penuh, blend mati)
+    glDisable(GL_BLEND);
+    glDepthMask(GL_TRUE);
+    for (const ChunkGpuEntry* entry : visibleChunks) {
+        if (entry->opaqueQuads <= 0) continue;
+        glUniform3f(
+            uniChunkOrigin_,
+            static_cast<float>(entry->cx * kChunkSizeX),
+            0.0f,
+            static_cast<float>(entry->cz * kChunkSizeZ)
+        );
+        drawQuadBuffer(entry->opaqueVbo, entry->opaqueQuads);
+        lastStats_.drawnQuads += entry->opaqueQuads;
+    }
 
-    glDisableVertexAttribArray(static_cast<GLuint>(attrPos_));
-    glDisableVertexAttribArray(static_cast<GLuint>(attrUv_));
+    // Pas 2: Blok air lutsinar (blend aktif, depth write dimatikan)
+    glEnable(GL_BLEND);
+    glDepthMask(GL_FALSE);
+    for (const ChunkGpuEntry* entry : visibleChunks) {
+        if (entry->transQuads <= 0) continue;
+        glUniform3f(
+            uniChunkOrigin_,
+            static_cast<float>(entry->cx * kChunkSizeX),
+            0.0f,
+            static_cast<float>(entry->cz * kChunkSizeZ)
+        );
+        drawQuadBuffer(entry->transVbo, entry->transQuads);
+        lastStats_.drawnQuads += entry->transQuads;
+    }
+    glDepthMask(GL_TRUE);
+    glDisable(GL_BLEND);
+
+    glDisableVertexAttribArray(static_cast<GLuint>(attrLocalPos_));
     glDisableVertexAttribArray(static_cast<GLuint>(attrShade_));
+    glDisableVertexAttribArray(static_cast<GLuint>(attrUv_));
     glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
     glBindTexture(GL_TEXTURE_2D, 0);
 }
 
 void GlRenderer::shutdown() {
-    if (vbo_ != 0) {
-        glDeleteBuffers(1, &vbo_);
-        vbo_ = 0;
+    clearChunkMeshes();
+    if (sharedIbo_ != 0) {
+        glDeleteBuffers(1, &sharedIbo_);
+        sharedIbo_ = 0;
     }
     if (atlasTex_ != 0) {
         glDeleteTextures(1, &atlasTex_);
@@ -434,7 +400,6 @@ void GlRenderer::shutdown() {
         glDeleteProgram(program_);
         program_ = 0;
     }
-    vertexCount_ = 0;
 }
 
 GLuint GlRenderer::compileShader(GLenum type, const char* source) {

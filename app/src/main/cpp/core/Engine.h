@@ -2,6 +2,7 @@
 
 #include "render/Camera.h"
 #include "render/GlRenderer.h"
+#include "world/World.h"
 
 #include <atomic>
 #include <chrono>
@@ -30,10 +31,12 @@ public:
 
     std::string gpuInfo() const;
     std::string playerPosString() const;
+    std::string worldStatsString() const;
     float fps() const { return currentFps_.load(); }
 
 private:
     std::unique_ptr<GlRenderer> renderer_;
+    std::unique_ptr<World> world_;
     Camera camera_;
 
     mutable std::mutex inputMutex_;
@@ -45,7 +48,8 @@ private:
     bool resetRequested_ = false;
 
     mutable std::mutex statsMutex_;
-    std::string posText_ = "XYZ: 0.5, 4.2, 8.5";
+    std::string posText_ = "XYZ: 2.5, 36.5, 16.5";
+    std::string worldStatsText_ = "Chunk: --";
 
     std::chrono::steady_clock::time_point lastFrameTime_;
     bool hasLastFrame_ = false;

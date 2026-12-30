@@ -30,6 +30,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var surfaceView: VoxelSurfaceView
     private lateinit var tvTitleVersion: TextView
     private lateinit var tvFps: TextView
+    private lateinit var tvWorldStats: TextView
     private lateinit var tvDeviceInfo: TextView
 
     private lateinit var btnResetCamera: Button
@@ -66,6 +67,7 @@ class MainActivity : AppCompatActivity() {
         surfaceView = findViewById(R.id.voxelSurfaceView)
         tvTitleVersion = findViewById(R.id.tvTitleVersion)
         tvFps = findViewById(R.id.tvFps)
+        tvWorldStats = findViewById(R.id.tvWorldStats)
         tvDeviceInfo = findViewById(R.id.tvDeviceInfo)
 
         btnResetCamera = findViewById(R.id.btnResetCamera)
@@ -80,8 +82,14 @@ class MainActivity : AppCompatActivity() {
         tvTitleVersion.text = "KraftMini v${BuildConfig.VERSION_NAME} (ABI: $primaryAbi)"
 
         surfaceView.statsListener = object : VoxelSurfaceView.StatsListener {
-            override fun onStatsUpdated(fps: Float, posText: String, gpuInfo: String) {
+            override fun onStatsUpdated(
+                fps: Float,
+                posText: String,
+                worldStats: String,
+                gpuInfo: String
+            ) {
                 tvFps.text = String.format(Locale.US, "FPS: %.1f | %s", fps, posText)
+                tvWorldStats.text = worldStats
                 tvDeviceInfo.text = "Android ${Build.VERSION.RELEASE} | $gpuInfo"
             }
         }

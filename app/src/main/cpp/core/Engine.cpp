@@ -6,8 +6,11 @@
 namespace km {
 
 Engine::Engine()
-    : renderer_(std::make_unique<GlRenderer>()) {
-    KM_LOGI("KraftMini Engine created (Phase 2)");
+    : renderer_(std::make_unique<GlRenderer>()),
+      world_(std::make_unique<World>()) {
+    // Jana grid 5x5 chunk (radius = 2 -> 25 chunk = 80x80 blok)
+    world_->generateInitialGrid(2);
+    KM_LOGI("KraftMini Engine created (Phase 3 Chunk System)");
 }
 
 Engine::~Engine() {
@@ -19,6 +22,12 @@ void Engine::onSurfaceCreated() {
     fpsAccumSec_ = 0.0f;
     fpsFrames_ = 0;
     renderer_->init();
+
+    // Muat naik semula semua mesh chunk jika konteks EGL baru dicipta semula
+    world_->markAllChunksDirty();
+    world_->rebuildDirtyChunks([this](const ChunkMeshData& mesh) {
+        renderer_->uploadChunkMesh(mesh);
+    });
 }
 
 void Engine::onSurfaceChanged(int width, int height) {
@@ -87,14 +96,19 @@ void Engine::onDrawFrame() {
             camera_.addLookDelta(dYaw, dPitch);
         }
         if (fwd != 0.0f || str != 0.0f || vert != 0.0f) {
-            constexpr float kFlySpeed = 6.2f;
+            constexpr float kFlySpeed = 9.0f;
             camera_.moveLocal(fwd, str, vert, kFlySpeed, dt);
         }
     }
 
+    // Kemas kini mana-mana chunk yang ditanda dirty sebelum melukis
+    world_->rebuildDirtyChunks([this](const ChunkMeshData& mesh) {
+        renderer_->uploadChunkMesh(mesh);
+    });
+
     float vp[16];
     camera_.buildViewProjMatrix(vp);
-    renderer_->render(vp);
+    renderer_->render(vp, camera_.x(), camera_.y(), camera_.z());
 
     fpsAccumSec_ += dt;
     fpsFrames_++;
@@ -103,13 +117,26 @@ void Engine::onDrawFrame() {
         fpsAccumSec_ = 0.0f;
         fpsFrames_ = 0;
 
-        char buf[64];
+        char posBuf[64];
         std::snprintf(
-            buf, sizeof(buf), "XYZ: %.1f, %.1f, %.1f",
+            posBuf, sizeof(posBuf), "XYZ: %.1f, %.1f, %.1f",
             camera_.x(), camera_.y(), camera_.z()
         );
+
+        const RenderStats rs = renderer_->lastStats();
+        char statsBuf[96];
+        std::snprintf(
+            statsBuf, sizeof(statsBuf),
+            "Chunk: %d (Lukis: %d) | Muka: %d | RAM: %d KB",
+            world_->activeChunkCount(),
+            rs.drawnChunks,
+            rs.drawnQuads,
+            world_->chunkMemoryKB()
+        );
+
         std::lock_guard<std::mutex> lock(statsMutex_);
-        posText_ = buf;
+        posText_ = posBuf;
+        worldStatsText_ = statsBuf;
     }
 }
 
@@ -130,6 +157,11 @@ std::string Engine::gpuInfo() const {
 std::string Engine::playerPosString() const {
     std::lock_guard<std::mutex> lock(statsMutex_);
     return posText_;
+}
+
+std::string Engine::worldStatsString() const {
+    std::lock_guard<std::mutex> lock(statsMutex_);
+    return worldStatsText_;
 }
 
 } // namespace km

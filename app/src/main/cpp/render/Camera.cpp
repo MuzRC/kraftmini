@@ -40,11 +40,11 @@ Camera::Camera() {
 }
 
 void Camera::reset() {
-    posX_ = 0.5f;
-    posY_ = 4.2f;
-    posZ_ = 8.5f;
+    posX_ = 2.5f;
+    posY_ = 36.5f;
+    posZ_ = 16.5f;
     yaw_ = 0.0f;
-    pitch_ = -0.22f;
+    pitch_ = -0.26f;
 }
 
 void Camera::setAspect(float aspect) {
@@ -61,7 +61,6 @@ void Camera::addLookDelta(float deltaYawRad, float deltaPitchRad) {
 }
 
 void Camera::moveLocal(float forward, float strafe, float vertical, float speed, float dt) {
-    // Gerakan mendatar atas satah XZ supaya pandang bawah tidak tarik pemain masuk tanah
     const float fwdX = std::sin(yaw_);
     const float fwdZ = -std::cos(yaw_);
     const float rightX = std::cos(yaw_);
@@ -89,7 +88,6 @@ void Camera::buildViewProjMatrix(float outVp[16]) const {
     const float fy = std::sin(pitch_);
     const float fz = -std::cos(yaw_) * cosP;
 
-    // Right = normalize(cross(F, WorldUp(0,1,0))) = (-fz, 0, fx)
     float rx = -fz;
     float ry = 0.0f;
     float rz = fx;
@@ -102,12 +100,10 @@ void Camera::buildViewProjMatrix(float outVp[16]) const {
         rz = 0.0f;
     }
 
-    // Up = cross(R, F)
     const float ux = ry * fz - rz * fy;
     const float uy = rz * fx - rx * fz;
     const float uz = rx * fy - ry * fx;
 
-    // Backward = -F
     const float bx = -fx;
     const float by = -fy;
     const float bz = -fz;

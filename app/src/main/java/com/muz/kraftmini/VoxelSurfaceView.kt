@@ -14,7 +14,7 @@ class VoxelSurfaceView @JvmOverloads constructor(
 ) : GLSurfaceView(context, attrs) {
 
     interface StatsListener {
-        fun onStatsUpdated(fps: Float, posText: String, gpuInfo: String)
+        fun onStatsUpdated(fps: Float, posText: String, worldStats: String, gpuInfo: String)
     }
 
     private val renderer: VoxelRenderer
@@ -32,8 +32,8 @@ class VoxelSurfaceView @JvmOverloads constructor(
         setEGLConfigChooser(8, 8, 8, 8, 16, 0)
         preserveEGLContextOnPause = true
 
-        renderer = VoxelRenderer(context.applicationContext) { fps, posText, gpuInfo ->
-            post { statsListener?.onStatsUpdated(fps, posText, gpuInfo) }
+        renderer = VoxelRenderer(context.applicationContext) { fps, posText, worldStats, gpuInfo ->
+            post { statsListener?.onStatsUpdated(fps, posText, worldStats, gpuInfo) }
         }
         setRenderer(renderer)
         renderMode = RENDERMODE_CONTINUOUSLY
@@ -94,7 +94,7 @@ class VoxelSurfaceView @JvmOverloads constructor(
 
     private class VoxelRenderer(
         private val appContext: Context,
-        private val onStats: (Float, String, String) -> Unit
+        private val onStats: (Float, String, String, String) -> Unit
     ) : Renderer {
         private var lastStatsTimeMs: Long = 0L
         private var cachedGpuInfo: String = "Mengesan GPU..."
@@ -106,7 +106,12 @@ class VoxelSurfaceView @JvmOverloads constructor(
                 NativeBridge.nativeUploadTextureAtlas(atlas.rgbaBytes, atlas.width, atlas.height)
             }
             cachedGpuInfo = NativeBridge.nativeGetGpuInfo()
-            onStats(0f, NativeBridge.nativeGetPlayerPos(), cachedGpuInfo)
+            onStats(
+                0f,
+                NativeBridge.nativeGetPlayerPos(),
+                NativeBridge.nativeGetWorldStats(),
+                cachedGpuInfo
+            )
         }
 
         override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
@@ -120,7 +125,8 @@ class VoxelSurfaceView @JvmOverloads constructor(
                 lastStatsTimeMs = now
                 val fps = NativeBridge.nativeGetFps()
                 val pos = NativeBridge.nativeGetPlayerPos()
-                onStats(fps, pos, cachedGpuInfo)
+                val worldStats = NativeBridge.nativeGetWorldStats()
+                onStats(fps, pos, worldStats, cachedGpuInfo)
             }
         }
     }

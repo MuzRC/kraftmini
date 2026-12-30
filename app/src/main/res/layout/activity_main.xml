@@ -26,7 +26,7 @@
         android:textSize="26sp"
         android:textStyle="bold" />
 
-    <!-- Panel diagnostik kiri atas (FPS, Koordinat, GPU & ABI) -->
+    <!-- Panel diagnostik kiri atas (FPS, Koordinat, Chunk/RAM & GPU) -->
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
@@ -56,11 +56,20 @@
             android:textStyle="bold" />
 
         <TextView
+            android:id="@+id/tvWorldStats"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text="Chunk: 25 | Muka: -- | RAM: --"
+            android:textColor="#FFFFE082"
+            android:textSize="11sp" />
+
+        <TextView
             android:id="@+id/tvDeviceInfo"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:maxWidth="310dp"
+            android:maxWidth="320dp"
             android:text="GPU: Mengesan..."
             android:textColor="#FFDDE6F0"
             android:textSize="10sp" />
@@ -175,7 +184,7 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- D-Pad kiri bawah gaya Minecraft PE (besar & mesra jari budak) -->
+    <!-- D-Pad kiri bawah gaya Minecraft PE -->
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
@@ -268,7 +277,7 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Nota panduan kecil di bawah tengah -->
+    <!-- Nota fasa di bawah tengah -->
     <TextView
         android:id="@+id/tvPhaseHint"
         android:layout_width="wrap_content"
@@ -280,7 +289,7 @@
         android:paddingTop="4dp"
         android:paddingEnd="10dp"
         android:paddingBottom="4dp"
-        android:text="Fasa 2: Seret skrin pusing kamera | D-Pad jalan | Naik/Turun terbang"
+        android:text="Fasa 3: Sistem Chunk 5x5 (80x80 blok) | Mampatan 8-bait &amp; Frustum Culling"
         android:textColor="#FFE3F2FD"
         android:textSize="11sp" />
 

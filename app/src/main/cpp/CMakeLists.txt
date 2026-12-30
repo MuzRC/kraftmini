@@ -10,6 +10,10 @@ add_library(kraftmini SHARED
     core/Engine.cpp
     render/Camera.cpp
     render/GlRenderer.cpp
+    world/BlockRegistry.cpp
+    world/Chunk.cpp
+    world/ChunkMesher.cpp
+    world/World.cpp
 )
 
 target_include_directories(kraftmini PRIVATE

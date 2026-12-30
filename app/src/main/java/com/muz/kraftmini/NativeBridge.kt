@@ -21,4 +21,5 @@ object NativeBridge {
     external fun nativeGetGpuInfo(): String
     external fun nativeGetFps(): Float
     external fun nativeGetPlayerPos(): String
+    external fun nativeGetWorldStats(): String
 }

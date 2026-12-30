@@ -133,4 +133,13 @@ Java_com_muz_kraftmini_NativeBridge_nativeGetPlayerPos(JNIEnv* env, jobject) {
     return env->NewStringUTF(pos.c_str());
 }
 
+JNIEXPORT jstring JNICALL
+Java_com_muz_kraftmini_NativeBridge_nativeGetWorldStats(JNIEnv* env, jobject) {
+    std::string stats = "Chunk: --";
+    if (auto eng = getEngine()) {
+        stats = eng->worldStatsString();
+    }
+    return env->NewStringUTF(stats.c_str());
+}
+
 } // extern "C"
