@@ -46,7 +46,7 @@ jobs:
       - name: Build Signed Release APK
         env:
           VERSION_CODE: ${{ github.run_number }}
-          VERSION_NAME: 0.9.${{ github.run_number }}
+          VERSION_NAME: 1.0.${{ github.run_number }}
           SIGNING_STORE_FILE: ${{ runner.temp }}/kraftmini-release.keystore
           SIGNING_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
@@ -56,7 +56,7 @@ jobs:
 
       - name: Prepare Release Artifact
         env:
-          VERSION_NAME: 0.9.${{ github.run_number }}
+          VERSION_NAME: 1.0.${{ github.run_number }}
         run: |
           APK_SRC="app/build/outputs/apk/release/app-release.apk"
           if [ ! -f "$APK_SRC" ]; then
@@ -75,15 +75,15 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.9.${{ github.run_number }}
-          name: KraftMini v0.9.${{ github.run_number }} (Fasa 9)
+          tag_name: v1.0.${{ github.run_number }}
+          name: KraftMini v1.0.${{ github.run_number }} (Stabil)
           body: |
-            Binaan automatik KraftMini v0.9.${{ github.run_number }}.
+            Terbitan stabil KraftMini v1.0.${{ github.run_number }} (Siap Fasa 1 hingga Fasa 10).
 
-            **Sorotan Fasa 9:**
-            - Hidupan (Mob) 3D berkotak gaya Minecraft: Lembu, Biri-biri, Ayam & Zombi malam (1 draw call tunggal, had maks 12 mob aktif)
-            - Audio kesan bunyi sintetik 12 jenis (langkah, pecah/letak blok, lompat, letupan TNT, bunyi haiwan & serangan) tanpa tambah saiz APK
-            - Letupan TNT berfius 1.2 saat dengan kilatan amaran & kawah blok sebenar (lindungi bedrock)
-            - Suis Mod Aman (Peaceful) & suis Bunyi (SFX) dalam Tetapan (disimpan kekal)
-            - Bar Nyawa (Hati piksel) & Lapar khusus mod Survival + kerosakan jatuh & auto-respawn
-          files: release_out/KraftMini-v0.9.${{ github.run_number }}.apk
+            **Sorotan Fasa 10 (Penalaan Akhir Tablet Android 8):**
+            - Had FPS pilihan (30 Jimat Bateri / 45 Seimbang / 60 Lancar) bagi mengurangkan haba & beban GPU Mali lama
+            - Pilihan Saiz Butang Kawalan (Kecil / Sederhana / Besar) mesra skrin tablet 7"-10" + kad Tetapan boleh tatal
+            - Pembersihan RAM & GPU VBO agresif selamat thread apabila Android 8 menghantar amaran onTrimMemory
+            - Pengurangan alokasi bingkai (0-GC bila HUD info disorok & penampan scratch C++ guna semula)
+            - Kesan kabus biru dalam air apabila menyelam (underwater fog)
+          files: release_out/KraftMini-v1.0.${{ github.run_number }}.apk

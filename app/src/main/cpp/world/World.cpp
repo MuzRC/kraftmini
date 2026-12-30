@@ -22,7 +22,7 @@ World::World(uint32_t seed, bool flatWorld, const std::string& chunksDir)
       storage_(chunksDir) {
     workerThread_ = std::thread(&World::workerLoop, this);
     KM_LOGI(
-        "World Fasa 8 dimulakan (seed=%u, flat=%d, storage=%s)",
+        "World v1.0 dimulakan (seed=%u, flat=%d, storage=%s)",
         seed, flatWorld ? 1 : 0, chunksDir.empty() ? "OFF" : chunksDir.c_str()
     );
 }
@@ -40,7 +40,7 @@ World::~World() {
     // Pastikan tiada perubahan blok hilang sebelum dunia dilepaskan
     saveAllModifiedChunks();
     chunks_.clear();
-    KM_LOGI("World Fasa 8 ditamatkan & disimpan dengan bersih");
+    KM_LOGI("World v1.0 ditamatkan & disimpan dengan bersih");
 }
 
 void World::setRenderDistance(int radiusChunks) {
@@ -187,7 +187,7 @@ void World::unloadFarChunks(
     const int unloadRadius = renderDistance_ + 1;
     const int maxKeepSq = unloadRadius * unloadRadius + 3;
 
-    std::vector<int64_t> toRemove;
+    unloadKeysScratch_.clear();
     for (auto& kv : chunks_) {
         Chunk& c = *kv.second;
         const int dx = c.cx() - centerCx;
@@ -199,11 +199,11 @@ void World::unloadFarChunks(
                     c.clearModified();
                 }
             }
-            toRemove.push_back(kv.first);
+            unloadKeysScratch_.push_back(kv.first);
         }
     }
 
-    for (int64_t key : toRemove) {
+    for (int64_t key : unloadKeysScratch_) {
         chunks_.erase(key);
         if (onChunkUnloaded) {
             onChunkUnloaded(key);
@@ -229,6 +229,65 @@ int World::saveAllModifiedChunks() {
         KM_LOGI("Berjaya simpan %d chunk terubah ke storan", savedCount);
     }
     return savedCount;
+}
+
+int World::trimMemory(
+    float playerX,
+    float playerZ,
+    const std::function<void(int64_t)>& onChunkUnloaded
+) {
+    saveAllModifiedChunks();
+    if (renderDistance_ > 3) {
+        renderDistance_ = 3;
+    }
+
+    const int pcx = floorDiv16(static_cast<int>(std::floor(playerX)));
+    const int pcz = floorDiv16(static_cast<int>(std::floor(playerZ)));
+
+    // Kosongkan barisan kerja tertunda supaya worker tidak membazir RAM
+    {
+        std::lock_guard<std::mutex> lock(queueMutex_);
+        genQueue_.clear();
+        readyChunks_.clear();
+        inFlightKeys_.clear();
+        pendingGenCount_.store(0);
+    }
+
+    // Punggah segera semua chunk melebihi jejari 3 (kekalkan kawasan terdekat pemain)
+    const int maxKeepSq = 3 * 3 + 2;
+    unloadKeysScratch_.clear();
+    for (auto& kv : chunks_) {
+        Chunk& c = *kv.second;
+        const int dx = c.cx() - pcx;
+        const int dz = c.cz() - pcz;
+        if (dx * dx + dz * dz > maxKeepSq) {
+            unloadKeysScratch_.push_back(kv.first);
+        }
+    }
+
+    const int freedCount = static_cast<int>(unloadKeysScratch_.size());
+    for (int64_t key : unloadKeysScratch_) {
+        chunks_.erase(key);
+        if (onChunkUnloaded) {
+            onChunkUnloaded(key);
+        }
+    }
+
+    // Kecilkan semula penampan scratch yang tidak dipakai
+    scratchMesh_.opaqueVerts.clear();
+    scratchMesh_.opaqueVerts.shrink_to_fit();
+    scratchMesh_.transVerts.clear();
+    scratchMesh_.transVerts.shrink_to_fit();
+    scratchMesh_.torches.clear();
+    scratchMesh_.torches.shrink_to_fit();
+    dirtyListScratch_.clear();
+    dirtyListScratch_.shrink_to_fit();
+    unloadKeysScratch_.clear();
+    unloadKeysScratch_.shrink_to_fit();
+    needsRescan_ = true;
+
+    KM_LOGI("trimMemory selesai: %d chunk jauh dilepaskan (aktif: %d)", freedCount, activeChunkCount());
+    return freedCount;
 }
 
 void World::integrateReadyChunks(int centerCx, int centerCz, int maxPerFrame) {
@@ -305,37 +364,31 @@ void World::rebuildImmediateBudget(
     const int pcx = floorDiv16(static_cast<int>(std::floor(playerX)));
     const int pcz = floorDiv16(static_cast<int>(std::floor(playerZ)));
 
-    struct DirtyRef {
-        Chunk* chunk;
-        int distSq;
-    };
-    std::vector<DirtyRef> dirtyList;
-    dirtyList.reserve(16);
-
+    dirtyListScratch_.clear();
     for (auto& kv : chunks_) {
         Chunk* c = kv.second.get();
         if (!c->isDirty()) continue;
         const int dx = c->cx() - pcx;
         const int dz = c->cz() - pcz;
-        dirtyList.push_back({c, dx * dx + dz * dz});
+        dirtyListScratch_.push_back({c, dx * dx + dz * dz});
     }
 
-    if (dirtyList.empty()) {
+    if (dirtyListScratch_.empty()) {
         return;
     }
 
-    const int count = std::min(maxChunks, static_cast<int>(dirtyList.size()));
+    const int count = std::min(maxChunks, static_cast<int>(dirtyListScratch_.size()));
     std::partial_sort(
-        dirtyList.begin(),
-        dirtyList.begin() + count,
-        dirtyList.end(),
+        dirtyListScratch_.begin(),
+        dirtyListScratch_.begin() + count,
+        dirtyListScratch_.end(),
         [](const DirtyRef& a, const DirtyRef& b) {
             return a.distSq < b.distSq;
         }
     );
 
     for (int i = 0; i < count; ++i) {
-        Chunk& chunk = *dirtyList[i].chunk;
+        Chunk& chunk = *dirtyListScratch_[i].chunk;
         ChunkNeighbors nb;
         nb.posX = findChunk(chunk.cx() + 1, chunk.cz());
         nb.negX = findChunk(chunk.cx() - 1, chunk.cz());

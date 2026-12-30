@@ -47,6 +47,8 @@ object NativeBridge {
     external fun nativePlaceTargetBlock()
     external fun nativeCycleTimeMode(): Int
     external fun nativeSetPeacefulMode(peaceful: Boolean)
+    external fun nativeSetTargetFps(targetFps: Int)
+    external fun nativeTrimMemory()
     external fun nativeDrainBlockEvents(): IntArray?
     external fun nativeDrainSoundEvents(): IntArray?
     external fun nativeGetVitals(): IntArray

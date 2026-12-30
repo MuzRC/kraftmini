@@ -33,7 +33,8 @@ class VoxelSurfaceView @JvmOverloads constructor(
     var statsListener: StatsListener? = null
     var blockEventListener: BlockEventListener? = null
     var feedbackListener: GameFeedbackListener? = null
-    var inputEnabled: Boolean = false
+    @Volatile var inputEnabled: Boolean = false
+    @Volatile var statsEnabled: Boolean = true
     var lookSensitivity: Float = 0.0042f
 
     private val uiHandler = Handler(Looper.getMainLooper())
@@ -65,6 +66,8 @@ class VoxelSurfaceView @JvmOverloads constructor(
 
         renderer = VoxelRenderer(
             appContext = context.applicationContext,
+            shouldPollStats = { statsEnabled },
+            shouldPollVitals = { inputEnabled },
             onStats = { fps, posText, worldStats, gpuInfo ->
                 post { statsListener?.onStatsUpdated(fps, posText, worldStats, gpuInfo) }
             },
@@ -165,6 +168,8 @@ class VoxelSurfaceView @JvmOverloads constructor(
 
     private class VoxelRenderer(
         private val appContext: Context,
+        private val shouldPollStats: () -> Boolean,
+        private val shouldPollVitals: () -> Boolean,
         private val onStats: (Float, String, String, String) -> Unit,
         private val onBlockEvents: (IntArray) -> Unit,
         private val onSoundEvents: (IntArray) -> Unit,
@@ -207,7 +212,7 @@ class VoxelSurfaceView @JvmOverloads constructor(
             }
 
             val now = SystemClock.uptimeMillis()
-            if (now - lastVitalsTimeMs >= 140L) {
+            if (shouldPollVitals() && now - lastVitalsTimeMs >= 140L) {
                 lastVitalsTimeMs = now
                 val vit = NativeBridge.nativeGetVitals()
                 if (vit.size >= 4) {
@@ -215,7 +220,7 @@ class VoxelSurfaceView @JvmOverloads constructor(
                 }
             }
 
-            if (now - lastStatsTimeMs >= 350L) {
+            if (shouldPollStats() && now - lastStatsTimeMs >= 400L) {
                 lastStatsTimeMs = now
                 val fps = NativeBridge.nativeGetFps()
                 val pos = NativeBridge.nativeGetPlayerPos()

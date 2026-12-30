@@ -54,6 +54,18 @@ class MainActivity : AppCompatActivity() {
         val countBadge: TextView
     )
 
+    private data class ControlSizeSpec(
+        val dpadDp: Int,
+        val gapDp: Int,
+        val actW: Int,
+        val actH: Int,
+        val jumpW: Int,
+        val jumpH: Int,
+        val marginL: Int,
+        val marginR: Int,
+        val label: String
+    )
+
     private lateinit var surfaceView: VoxelSurfaceView
     private lateinit var gameHudLayer: FrameLayout
     private lateinit var damageFlashOverlay: View
@@ -68,6 +80,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnTimeCycle: Button
     private lateinit var btnFlyToggle: Button
     private lateinit var btnPauseGame: Button
+    private lateinit var btnMoveForward: Button
+    private lateinit var btnMoveBack: Button
+    private lateinit var btnMoveLeft: Button
+    private lateinit var btnMoveRight: Button
+    private lateinit var dpadCenterGap: View
+    private lateinit var hotbarBottomBox: LinearLayout
     private lateinit var btnFlyUp: Button
     private lateinit var btnFlyDown: Button
     private lateinit var btnBreakBlock: Button
@@ -97,6 +115,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var cardSettings: LinearLayout
     private lateinit var btnPauseSwitchMode: Button
     private lateinit var btnSetRenderDist: Button
+    private lateinit var btnSetFpsCap: Button
+    private lateinit var btnSetControlSize: Button
     private lateinit var btnSetSensitivity: Button
     private lateinit var btnSetTimeMode: Button
     private lateinit var btnSetPeaceful: Button
@@ -127,6 +147,8 @@ class MainActivity : AppCompatActivity() {
     private var newWorldFlat = false
     private var newWorldSeed = 20260401
     private var currentRenderDist = 4
+    private var currentTargetFps = 60
+    private var currentControlSize = 1 // 0=Kecil, 1=Sederhana, 2=Besar
     private var currentSensLevel = 1
     private var currentTimeMode = 0
     private var showDebugHud = true
@@ -194,6 +216,8 @@ class MainActivity : AppCompatActivity() {
         tvMenuVersion.text = "v${BuildConfig.VERSION_NAME} • Edisi Ringan Android 8"
 
         applyRenderDistance(currentRenderDist, savePref = false)
+        applyTargetFps(currentTargetFps, savePref = false)
+        applyControlSize(currentControlSize, savePref = false)
         applySensitivity(currentSensLevel, savePref = false)
         applyTimeModeUi(currentTimeMode)
         applyDebugHudVisibility(showDebugHud, savePref = false)
@@ -210,6 +234,8 @@ class MainActivity : AppCompatActivity() {
     private fun loadAppPreferences() {
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         currentRenderDist = prefs.getInt(KEY_RD, 4).coerceIn(3, 6)
+        currentTargetFps = prefs.getInt(KEY_FPS_CAP, 60)
+        currentControlSize = prefs.getInt(KEY_CTRL_SIZE, 1).coerceIn(0, 2)
         currentSensLevel = prefs.getInt(KEY_SENS, 1).coerceIn(0, 2)
         showDebugHud = prefs.getBoolean(KEY_DEBUG_HUD, true)
         peacefulMode = prefs.getBoolean(KEY_PEACEFUL, true)
@@ -219,6 +245,8 @@ class MainActivity : AppCompatActivity() {
     private fun saveAppPreferences() {
         getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
             .putInt(KEY_RD, currentRenderDist)
+            .putInt(KEY_FPS_CAP, currentTargetFps)
+            .putInt(KEY_CTRL_SIZE, currentControlSize)
             .putInt(KEY_SENS, currentSensLevel)
             .putBoolean(KEY_DEBUG_HUD, showDebugHud)
             .putBoolean(KEY_PEACEFUL, peacefulMode)
@@ -240,6 +268,12 @@ class MainActivity : AppCompatActivity() {
         btnTimeCycle = findViewById(R.id.btnTimeCycle)
         btnFlyToggle = findViewById(R.id.btnFlyToggle)
         btnPauseGame = findViewById(R.id.btnPauseGame)
+        btnMoveForward = findViewById(R.id.btnMoveForward)
+        btnMoveBack = findViewById(R.id.btnMoveBack)
+        btnMoveLeft = findViewById(R.id.btnMoveLeft)
+        btnMoveRight = findViewById(R.id.btnMoveRight)
+        dpadCenterGap = findViewById(R.id.dpadCenterGap)
+        hotbarBottomBox = findViewById(R.id.hotbarBottomBox)
         btnFlyUp = findViewById(R.id.btnFlyUp)
         btnFlyDown = findViewById(R.id.btnFlyDown)
         btnBreakBlock = findViewById(R.id.btnBreakBlock)
@@ -267,6 +301,8 @@ class MainActivity : AppCompatActivity() {
         cardSettings = findViewById(R.id.cardSettings)
         btnPauseSwitchMode = findViewById(R.id.btnPauseSwitchMode)
         btnSetRenderDist = findViewById(R.id.btnSetRenderDist)
+        btnSetFpsCap = findViewById(R.id.btnSetFpsCap)
+        btnSetControlSize = findViewById(R.id.btnSetControlSize)
         btnSetSensitivity = findViewById(R.id.btnSetSensitivity)
         btnSetTimeMode = findViewById(R.id.btnSetTimeMode)
         btnSetPeaceful = findViewById(R.id.btnSetPeaceful)
@@ -447,6 +483,17 @@ class MainActivity : AppCompatActivity() {
         btnSetRenderDist.setOnClickListener {
             val nextRd = if (currentRenderDist >= 6) 3 else currentRenderDist + 1
             applyRenderDistance(nextRd, savePref = true)
+        }
+        btnSetFpsCap.setOnClickListener {
+            val nextFps = when (currentTargetFps) {
+                60 -> 30
+                30 -> 45
+                else -> 60
+            }
+            applyTargetFps(nextFps, savePref = true)
+        }
+        btnSetControlSize.setOnClickListener {
+            applyControlSize((currentControlSize + 1) % 3, savePref = true)
         }
         btnSetSensitivity.setOnClickListener {
             applySensitivity((currentSensLevel + 1) % 3, savePref = true)
@@ -919,8 +966,63 @@ class MainActivity : AppCompatActivity() {
         if (savePref) saveAppPreferences()
     }
 
+    private fun applyTargetFps(fps: Int, savePref: Boolean) {
+        currentTargetFps = when {
+            fps <= 32 -> 30
+            fps <= 50 -> 45
+            else -> 60
+        }
+        val label = when (currentTargetFps) {
+            30 -> "Had FPS: 30 (Jimat Bateri)"
+            45 -> "Had FPS: 45 (Seimbang)"
+            else -> "Had FPS: 60 (Lancar)"
+        }
+        btnSetFpsCap.text = label
+        NativeBridge.nativeSetTargetFps(currentTargetFps)
+        if (savePref) saveAppPreferences()
+    }
+
+    private fun applyControlSize(level: Int, savePref: Boolean) {
+        currentControlSize = level.coerceIn(0, 2)
+        val d = resources.displayMetrics.density
+        fun dp(v: Int): Int = (v * d).toInt()
+
+        val spec = when (currentControlSize) {
+            0 -> ControlSizeSpec(44, 38, 52, 44, 58, 48, 146, 132, "Kecil")
+            2 -> ControlSizeSpec(60, 52, 68, 56, 76, 62, 192, 174, "Besar")
+            else -> ControlSizeSpec(52, 46, 60, 50, 68, 56, 168, 152, "Sederhana")
+        }
+
+        fun resize(v: View, wDp: Int, hDp: Int) {
+            val lp = v.layoutParams ?: return
+            lp.width = dp(wDp)
+            lp.height = dp(hDp)
+            v.layoutParams = lp
+        }
+
+        resize(btnMoveForward, spec.dpadDp, spec.dpadDp)
+        resize(btnMoveBack, spec.dpadDp, spec.dpadDp)
+        resize(btnMoveLeft, spec.dpadDp, spec.dpadDp)
+        resize(btnMoveRight, spec.dpadDp, spec.dpadDp)
+        resize(dpadCenterGap, spec.gapDp, spec.gapDp)
+        resize(btnBreakBlock, spec.actW, spec.actH)
+        resize(btnPlaceBlock, spec.actW, spec.actH)
+        resize(btnFlyUp, spec.jumpW, spec.jumpH)
+        resize(btnFlyDown, spec.actW, spec.jumpH)
+
+        (hotbarBottomBox.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+            lp.marginStart = dp(spec.marginL)
+            lp.marginEnd = dp(spec.marginR)
+            hotbarBottomBox.layoutParams = lp
+        }
+
+        btnSetControlSize.text = "Saiz Butang: ${spec.label}"
+        if (savePref) saveAppPreferences()
+    }
+
     private fun applyDebugHudVisibility(visible: Boolean, savePref: Boolean) {
         showDebugHud = visible
+        surfaceView.statsEnabled = visible
         debugStatsPanel.visibility = if (visible) View.VISIBLE else View.GONE
         btnSetDebugHud.text = if (visible) "Paparan Info FPS: Hidup" else "Paparan Info FPS: Sorok"
         if (savePref) saveAppPreferences()
@@ -945,8 +1047,12 @@ class MainActivity : AppCompatActivity() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && currentRenderDist > 3) {
-            applyRenderDistance(3, savePref = false)
+        // Perlindungan RAM agresif khas tablet China Android 8 (1GB-2GB RAM)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            if (currentRenderDist > 3) {
+                applyRenderDistance(3, savePref = false)
+            }
+            NativeBridge.nativeTrimMemory()
         }
     }
 
@@ -1003,10 +1109,10 @@ class MainActivity : AppCompatActivity() {
 
     @SuppressLint("ClickableViewAccessibility")
     private fun setupMovementControls() {
-        bindHoldButton(findViewById(R.id.btnMoveForward)) { holdForward = it }
-        bindHoldButton(findViewById(R.id.btnMoveBack)) { holdBack = it }
-        bindHoldButton(findViewById(R.id.btnMoveLeft)) { holdLeft = it }
-        bindHoldButton(findViewById(R.id.btnMoveRight)) { holdRight = it }
+        bindHoldButton(btnMoveForward) { holdForward = it }
+        bindHoldButton(btnMoveBack) { holdBack = it }
+        bindHoldButton(btnMoveLeft) { holdLeft = it }
+        bindHoldButton(btnMoveRight) { holdRight = it }
         bindHoldButton(btnFlyDown) { holdDown = it }
 
         btnFlyUp.setOnTouchListener { view, event ->
@@ -1278,5 +1384,7 @@ class MainActivity : AppCompatActivity() {
         private const val KEY_DEBUG_HUD = "show_debug_hud"
         private const val KEY_PEACEFUL = "peaceful_mode"
         private const val KEY_SOUND = "sound_enabled"
+        private const val KEY_FPS_CAP = "target_fps"
+        private const val KEY_CTRL_SIZE = "control_size"
     }
 }

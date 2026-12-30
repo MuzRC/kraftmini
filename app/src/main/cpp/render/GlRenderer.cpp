@@ -159,7 +159,7 @@ bool GlRenderer::init() {
     const char* versionStr = reinterpret_cast<const char*>(glGetString(GL_VERSION));
     gpuInfo_ = std::string("GPU: ") + (rendererStr ? rendererStr : "Unknown") +
                " | " + (versionStr ? versionStr : "GLES2");
-    KM_LOGI("OpenGL ES 2.0 initialized (Phase 9 Mobs + TNT + Audio): %s", gpuInfo_.c_str());
+    KM_LOGI("OpenGL ES 2.0 initialized (v1.0 Final Tuning): %s", gpuInfo_.c_str());
 
     sky_.init();
     mobRenderer_.init();
@@ -575,15 +575,25 @@ void GlRenderer::render(
     float elapsedSec,
     const TargetSelection& selection,
     const std::vector<MobEntity>& mobs,
-    const std::vector<PrimedTnt>& tnts
+    const std::vector<PrimedTnt>& tnts,
+    bool underwater
 ) {
     const SkyEnvironment env = SkyRenderer::evaluateEnvironment(timeOfDay, elapsedSec);
 
-    glClearColor(env.skyR, env.skyG, env.skyB, 1.0f);
+    // Kabus biru lembut apabila mata kamera menyelam di bawah permukaan air
+    const float bgR = underwater ? (0.08f * env.skyBrightness + 0.03f) : env.skyR;
+    const float bgG = underwater ? (0.28f * env.skyBrightness + 0.07f) : env.skyG;
+    const float bgB = underwater ? (0.54f * env.skyBrightness + 0.14f) : env.skyB;
+    const float activeFogNear = underwater ? 3.5f : fogNear_;
+    const float activeFogFar = underwater ? 18.0f : fogFar_;
+
+    glClearColor(bgR, bgG, bgB, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-    // Pas 0: Langit, Bintang, Matahari & Bulan
-    sky_.render(rotOnlyVp, timeOfDay, env);
+    // Pas 0: Langit, Bintang, Matahari & Bulan (disembunyikan semasa menyelam)
+    if (!underwater) {
+        sky_.render(rotOnlyVp, timeOfDay, env);
+    }
 
     lastStats_.uploadedChunks = static_cast<int>(chunkMeshes_.size());
     lastStats_.drawnChunks = 0;
@@ -615,8 +625,8 @@ void GlRenderer::render(
     glUseProgram(program_);
     glUniformMatrix4fv(uniVp_, 1, GL_FALSE, viewProj);
     glUniform3f(uniCamPos_, camX, camY, camZ);
-    glUniform3f(uniFogColor_, env.skyR, env.skyG, env.skyB);
-    glUniform2f(uniFogRange_, fogNear_, fogFar_);
+    glUniform3f(uniFogColor_, bgR, bgG, bgB);
+    glUniform2f(uniFogRange_, activeFogNear, activeFogFar);
     glUniform1f(uniSkyBrightness_, env.skyBrightness);
     glUniform3f(uniSkyTint_, env.skyTintR, env.skyTintG, env.skyTintB);
     glUniform3f(uniBlockTint_, env.blockTintR, env.blockTintG, env.blockTintB);
@@ -676,8 +686,8 @@ void GlRenderer::render(
     // Pas 3: Hidupan 3D berkotak (Mob) & TNT berfius (1 draw call tunggal)
     mobRenderer_.render(
         viewProj, camX, camY, camZ,
-        env.skyR, env.skyG, env.skyB,
-        fogNear_, fogFar_,
+        bgR, bgG, bgB,
+        activeFogNear, activeFogFar,
         mobs, tnts
     );
 

@@ -246,6 +246,20 @@ Java_com_muz_kraftmini_NativeBridge_nativeSetPeacefulMode(JNIEnv*, jobject, jboo
     }
 }
 
+JNIEXPORT void JNICALL
+Java_com_muz_kraftmini_NativeBridge_nativeSetTargetFps(JNIEnv*, jobject, jint targetFps) {
+    if (auto eng = getEngine()) {
+        eng->setTargetFps(targetFps);
+    }
+}
+
+JNIEXPORT void JNICALL
+Java_com_muz_kraftmini_NativeBridge_nativeTrimMemory(JNIEnv*, jobject) {
+    if (auto eng = getEngine()) {
+        eng->requestTrimMemory();
+    }
+}
+
 JNIEXPORT jintArray JNICALL
 Java_com_muz_kraftmini_NativeBridge_nativeDrainSoundEvents(JNIEnv* env, jobject) {
     auto eng = getEngine();

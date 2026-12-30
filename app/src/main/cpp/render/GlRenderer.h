@@ -50,7 +50,8 @@ public:
         float elapsedSec,
         const TargetSelection& selection,
         const std::vector<MobEntity>& mobs,
-        const std::vector<PrimedTnt>& tnts
+        const std::vector<PrimedTnt>& tnts,
+        bool underwater
     );
     void shutdown();
 

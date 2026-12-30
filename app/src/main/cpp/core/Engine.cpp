@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <thread>
 
 namespace km {
 
@@ -21,7 +22,7 @@ Engine::Engine()
     world_->primeSpawnArea(0, 0);
     resetPlayerToSpawn();
     snapshotPlayerStateLocked();
-    KM_LOGI("KraftMini Engine created (Phase 9 Mobs + Audio + Survival Vitals)");
+    KM_LOGI("KraftMini Engine created (v1.0 Final Android 8 Tuning)");
 }
 
 Engine::~Engine() {
@@ -232,6 +233,15 @@ void Engine::setPeacefulMode(bool peaceful) {
     peacefulMode_.store(peaceful);
 }
 
+void Engine::setTargetFps(int targetFps) {
+    const int snapped = (targetFps <= 32) ? 30 : ((targetFps <= 50) ? 45 : 60);
+    targetFps_.store(snapped);
+}
+
+void Engine::requestTrimMemory() {
+    trimMemoryRequested_.store(true);
+}
+
 int Engine::saveWorldNow() {
     std::lock_guard<std::mutex> lock(worldOpMutex_);
     if (!world_) return 0;
@@ -373,9 +383,11 @@ bool Engine::handleBlockPlace(const RaycastHit& hit, uint8_t blockId) {
 }
 
 void Engine::onDrawFrame() {
-    std::lock_guard<std::mutex> worldLock(worldOpMutex_);
+    const auto frameStart = std::chrono::steady_clock::now();
+    {
+        std::lock_guard<std::mutex> worldLock(worldOpMutex_);
 
-    const auto now = std::chrono::steady_clock::now();
+        const auto now = frameStart;
     float dt = 0.016f;
     if (hasLastFrame_) {
         dt = std::chrono::duration<float>(now - lastFrameTime_).count();
@@ -421,6 +433,19 @@ void Engine::onDrawFrame() {
             }
         }
 
+        if (trimMemoryRequested_.exchange(false)) {
+            if (world_) {
+                world_->trimMemory(
+                    player_.x(),
+                    player_.z(),
+                    [this](int64_t unloadedKey) {
+                        if (renderer_) renderer_->removeChunkMesh(unloadedKey);
+                    }
+                );
+            }
+            applyRenderDistanceLocked(3);
+            rdChanged = false;
+        }
         if (rdChanged) {
             applyRenderDistanceLocked(newRd);
         }
@@ -640,6 +665,14 @@ void Engine::onDrawFrame() {
         cachedVitals_[3] = (damageFlashSec_ > 0.0f) ? 1 : 0;
     }
 
+    const bool eyeUnderwater = !menuOrbit_.load() && (
+        world_->getBlockWorld(
+            static_cast<int>(std::floor(camera_.x())),
+            static_cast<int>(std::floor(camera_.y())),
+            static_cast<int>(std::floor(camera_.z()))
+        ) == BLK_WATER
+    );
+
     float vp[16];
     float rotVp[16];
     camera_.buildViewProjMatrix(vp);
@@ -649,7 +682,8 @@ void Engine::onDrawFrame() {
         camera_.x(), camera_.y(), camera_.z(),
         timeOfDay_, elapsedSec_, sel,
         mobManager_.mobs(),
-        mobManager_.primedTnts()
+        mobManager_.primedTnts(),
+        eyeUnderwater
     );
 
     fpsAccumSec_ += dt;
@@ -691,6 +725,17 @@ void Engine::onDrawFrame() {
         std::lock_guard<std::mutex> lock(statsMutex_);
         posText_ = posBuf;
         worldStatsText_ = statsBuf;
+    }
+    } // Lepaskan worldOpMutex_ sebelum tidur had bingkai
+
+    // Had bingkai pintar (30 / 45 FPS) untuk jimat bateri & kawal haba tablet Android 8
+    const int capFps = targetFps_.load();
+    if (capFps > 0 && capFps < 60 && !paused_) {
+        const auto targetDur = std::chrono::microseconds(1000000 / capFps);
+        const auto elapsed = std::chrono::steady_clock::now() - frameStart;
+        if (elapsed + std::chrono::milliseconds(1) < targetDur) {
+            std::this_thread::sleep_until(frameStart + targetDur);
+        }
     }
 }
 

@@ -60,6 +60,9 @@ public:
     void setTimeMode(int mode);
     int cycleTimeMode();
     void setPeacefulMode(bool peaceful);
+    void setTargetFps(int targetFps);
+    int targetFps() const { return targetFps_.load(); }
+    void requestTrimMemory();
     bool isPeacefulMode() const { return peacefulMode_.load(); }
 
     // Simpan semua chunk terubah ke disk secara segerak & selamat thread
@@ -148,6 +151,8 @@ private:
     int fpsFrames_ = 0;
     std::atomic<float> currentFps_{0.0f};
     std::atomic<int> activeRenderDistance_{4};
+    std::atomic<int> targetFps_{60}; // 30, 45, atau 60 FPS
+    std::atomic<bool> trimMemoryRequested_{false};
     std::atomic<int> timeMode_{0};
     float timeOfDay_ = 0.18f;
     float elapsedSec_ = 0.0f;

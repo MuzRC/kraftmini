@@ -17,6 +17,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
+#include <vector>
 
 namespace km {
 
@@ -59,6 +60,13 @@ public:
     // Simpan semua chunk yang telah diubah oleh pemain ke storan .kmc (zlib)
     int saveAllModifiedChunks();
 
+    // Pembersihan memori agresif bila sistem Android 8 memberi amaran RAM rendah
+    int trimMemory(
+        float playerX,
+        float playerZ,
+        const std::function<void(int64_t)>& onChunkUnloaded
+    );
+
     Chunk* findChunk(int cx, int cz);
     const Chunk* findChunk(int cx, int cz) const;
 
@@ -87,7 +95,14 @@ private:
     WorldGen generator_;
     ChunkStorage storage_;
     std::unordered_map<int64_t, std::unique_ptr<Chunk>> chunks_;
+    struct DirtyRef {
+        Chunk* chunk;
+        int distSq;
+    };
+
     ChunkMeshData scratchMesh_;
+    std::vector<DirtyRef> dirtyListScratch_;
+    std::vector<int64_t> unloadKeysScratch_;
 
     int renderDistance_ = 4;
     int lastPlayerCx_ = 0x7fffffff;

@@ -1,5 +1,5 @@
 ========================================================================
-KRAFTMINI - DOKUMEN HANDOFF & STATUS PEMBANGUNAN
+KRAFTMINI - DOKUMEN HANDOFF AKHIR (TERBITAN STABIL v1.0.x)
 ========================================================================
 Nama Projek  : KraftMini
 ID Pakej     : com.muz.kraftmini
@@ -9,9 +9,10 @@ ABI Sasaran  : armeabi-v7a (32-bit) + arm64-v8a (64-bit)
 Enjin Teras  : C++17 (Android NDK 26.3.11579264 + CMake 3.22.1)
 Grafik       : OpenGL ES 2.0 (0x00020000, depth 16-bit untuk GPU Mali-400/450)
 Lapisan UI   : Kotlin nipis + Android XML View klasik (ringan & jimat RAM)
+Versi Akhir  : v1.0.<run_number> (CI/CD GitHub Actions auto-sign & Releases)
 ========================================================================
 
-[REKOD KEMAJUAN FASA]
+[REKOD LENGKAP 10 FASA PEMBANGUNAN — SEMUA SELESAI]
 - [SELESAI] Fasa 1 / 10 : Tapak Gradle/CMake dual-ABI, GitHub Actions auto-sign &
                           publish Releases, GLES2 kiub ujian, & kemas kini manual
                           tahan skrin padam (Foreground Service + no-freeze install).
@@ -22,8 +23,8 @@ Lapisan UI   : Kotlin nipis + Android XML View klasik (ringan & jimat RAM)
                           bucu, shared quad IBO selamat Mali-400, frustum culling
                           6-satah & hamparan 5x5 chunk.
 - [SELESAI] Fasa 4 / 10 : Penjana dunia tanpa had (4 bioma, sungai, tasik, gua 3D,
-                          pokok rentas chunk), worker thread latar belakang, butang
-                          RD 3-6 & perlindungan RAM Android 8 (onTrimMemory).
+                          pokok rentas chunk), worker thread latar belakang, RD 3-6
+                          & kawalan RAM Android 8.
 - [SELESAI] Fasa 5 / 10 : Fizik pemain AABB (graviti, lompat, berenang, mod terbang),
                           DDA Raycast, bingkai sasaran blok & bina/pecah blok.
 - [SELESAI] Fasa 6 / 10 : Pencahayaan voxel 2-saluran BFS (skyLight + blockLight),
@@ -35,61 +36,51 @@ Lapisan UI   : Kotlin nipis + Android XML View klasik (ringan & jimat RAM)
 - [SELESAI] Fasa 8 / 10 : Sistem Simpan & Muat Dunia (zlib KMC1 atomik, simpan
                           chunk terubah sahaja), Senarai Dunia, auto-simpan 60 saat
                           & simpanan kekal Beg/Hotbar 27 slot + tetapan peranti.
-- [SEMASA ] Fasa 9 / 10 : SIAP DIJANA (Menunggu push & ujian APK v0.9.x di tablet)
-  Perubahan Utama Fasa 9:
-  1. Hidupan (Mob) 3D Berkotak Gaya Minecraft (gameplay/MobManager.h/.cpp &
-     render/MobRenderer.h/.cpp):
-     - 3 haiwan jinak siang (Lembu, Biri-biri, Ayam; maks 8 ekor) & 1 musuh malam
-       (Zombi mengejar pemain & terbakar bila matahari naik; maks 4 ekor).
-     - Semua mob & TNT berfius digabung dalam 1 dynamic VBO tunggal = 1 draw call
-       sahaja dengan pencahayaan dunia sebenar & kabus ufuk (sangat ringan Mali-400).
-     - Interaksi pukul mob (knockback + kilat merah); Biri-biri beri Kain Putih,
-       Lembu/Ayam pulihkan lapar Survival.
-  2. Letupan TNT Berfius (MobManager + Engine):
-     - Pukul/pecahkan blok TNT menyalakan fius 1.25 saat (kiub berkelip putih-merah
-       + bunyi desis), diikuti letupan kawah berjejari ~2.6 blok, tindak balas
-       berantai jika ada TNT bersebelahan, dan melindungi bedrock y=0.
-  3. Enjin Audio Sintetik Ringan (audio/SoundSynthesizer.kt):
-     - Menjana 12 kesan bunyi WAV PCM 22kHz secara prosedural ke cacheDir/sfx_v1/
-       dan main menerusi SoundPool (langkah, pecah/letak blok, lompat, desis fius,
-       letupan TNT, moo lembu, baa biri-biri, kokok ayam, geram zombi, pukul & sakit).
-     - 0 bait fail audio tambahan dalam APK + suis Bunyi Hidup/Senyap dalam Tetapan.
-  4. Bar Nyawa & Lapar Mod Survival + Mod Aman (ui/VitalsBarView.kt, PlayerController,
-     Engine, MainActivity):
-     - Bar 10 hati piksel & 10 ikon makanan dilukis dengan Bitmap 9x9 tulen (100%
-       selamat daripada fon emoji kosong pada tablet China Android 8).
-     - Kerosakan jatuh tinggi (> 4.2 blok) & serangan Zombi dengan kilatan merah
-       skrin; auto-respawn di titik mula bila nyawa 0 tanpa kehilangan binaan/beg.
-     - Suis Mod Aman (Peaceful) lalai Hidup (haiwan jinak ada, Zombi dimatikan)
-       supaya anak kecil boleh bermain dengan tenang; boleh buka Zombi bila-bila masa.
+- [SELESAI] Fasa 9 / 10 : Hidupan (Mob) 3D berkotak (Lembu, Biri-biri, Ayam, Zombi),
+                          12 bunyi sintetik WAV/SoundPool (0 bait aset), letupan
+                          TNT berfius, suis Mod Aman & bar Nyawa/Lapar piksel.
+- [SELESAI] Fasa 10/ 10 : SIAP DIJANA — TERBITAN STABIL v1.0.x!
+  Perubahan Utama Fasa 10:
+  1. Had Bingkai Jimat Bateri & Haba (Engine::setTargetFps):
+     - Pilihan 30 FPS (Jimat Bateri), 45 FPS (Seimbang), atau 60 FPS (Lancar).
+     - Tidur tepat di luar kunci worldOpMutex_ untuk elakkan GPU/CPU tablet China
+       berpusing 100% tanpa henti apabila dihadkan pada 30/45 FPS.
+  2. Pilihan Saiz Butang Kawalan (MainActivity::applyControlSize):
+     - Kecil / Sederhana / Besar (melaras D-Pad, PECAH/LETAK, LOMPAT/TURUN &
+       margin Hotbar secara automatik agar tidak bertindih di skrin 7"-10").
+     - Kad Tetapan kini dibalut ScrollView supaya semua 8 pilihan tetapan muat
+       sempurna walaupun pada tablet Android 8 beresolusi rendah (800x480 / 1024x600).
+  3. Pembersihan Memori Agresif Selamat Thread (World::trimMemory + Engine::requestTrimMemory):
+     - Apabila Android 8 menghantar onTrimMemory(TRIM_MEMORY_RUNNING_LOW), enjin
+       menyimpan semua chunk terubah, menurunkan RD ke 3, mengosongkan barisan
+       worker, memunggah chunk & GPU VBO jauh secara selamat pada GL thread, serta
+       mengecilkan penampan scratch (shrink_to_fit).
+  4. Pengurangan Alokasi Bingkai (0-GC & 0-alloc hot path):
+     - Penampan dirtyListScratch_ & unloadKeysScratch_ diguna semula dalam World.cpp.
+     - VoxelSurfaceView melangkau bacaan JNI String statistik apabila Paparan Info FPS
+       disorokkan, dan melangkau bacaan Vitals semasa berada di Menu Utama.
+  5. Kesan Menyelam Dalam Air (GlRenderer underwater fog):
+     - Apabila mata kamera berada di bawah permukaan air (BLK_WATER), kabus & warna
+       latar bertukar biru laut pekat (3.5..18 blok) gaya Minecraft sebenar.
 
-[FAIL DITAMBAH / DIKEMASKINI DALAM FASA 9]
-(Fail Fasa 1-8 yang tidak berubah seperti updater/, storage/, World, WorldGen,
- Chunk, Lighting, ChunkMesher, SkyRenderer, Camera, Raycast, atlas.png, recipes.json,
- BlockRegistry, BlockCatalog, InventoryManager, InventoryDialog tidak disertakan semula)
+[FAIL DITAMBAH / DIKEMASKINI DALAM FASA 10]
+(Fail Fasa 1-9 yang tidak berubah tidak disertakan semula dalam ZIP Fasa 10)
 * DIKEMASKINI: .github/workflows/build-apk.yml
-* DIKEMASKINI: app/src/main/cpp/CMakeLists.txt
-* BARU       : app/src/main/cpp/gameplay/SoundIds.h
-* BARU       : app/src/main/cpp/gameplay/MobManager.h
-* BARU       : app/src/main/cpp/gameplay/MobManager.cpp
-* BARU       : app/src/main/cpp/render/MobRenderer.h
-* BARU       : app/src/main/cpp/render/MobRenderer.cpp
+* DIKEMASKINI: app/build.gradle.kts
+* DIKEMASKINI: app/src/main/cpp/world/World.h
+* DIKEMASKINI: app/src/main/cpp/world/World.cpp
 * DIKEMASKINI: app/src/main/cpp/render/GlRenderer.h
 * DIKEMASKINI: app/src/main/cpp/render/GlRenderer.cpp
-* DIKEMASKINI: app/src/main/cpp/physics/PlayerController.h
-* DIKEMASKINI: app/src/main/cpp/physics/PlayerController.cpp
 * DIKEMASKINI: app/src/main/cpp/core/Engine.h
 * DIKEMASKINI: app/src/main/cpp/core/Engine.cpp
 * DIKEMASKINI: app/src/main/cpp/jni/NativeEntry.cpp
-* BARU       : app/src/main/java/com/muz/kraftmini/audio/SoundSynthesizer.kt
-* BARU       : app/src/main/java/com/muz/kraftmini/ui/VitalsBarView.kt
 * DIKEMASKINI: app/src/main/java/com/muz/kraftmini/NativeBridge.kt
 * DIKEMASKINI: app/src/main/java/com/muz/kraftmini/VoxelSurfaceView.kt
 * DIKEMASKINI: app/src/main/java/com/muz/kraftmini/MainActivity.kt
 * DIKEMASKINI: app/src/main/res/layout/activity_main.xml
 * DIKEMASKINI: docs/handoff.txt
 
-[STRUKTUR FAIL PENUH KUMULATIF (FASA 1 HINGGA FASA 9)]
+[STRUKTUR FAIL PENUH KUMULATIF KRAFTMINI v1.0 (77 FAIL)]
 .github/workflows/build-apk.yml
 .gitignore
 build.gradle.kts
@@ -165,19 +156,11 @@ app/src/main/cpp/physics/PlayerController.h
 app/src/main/cpp/physics/PlayerController.cpp
 app/src/main/cpp/jni/NativeEntry.cpp
 
-[SEMAKAN UJIAN FASA 9 DI TABLET ANDROID 8]
-1. Kemas kini terus melalui butang "Kemas Kini" (v0.8.x -> v0.9.x) atau pasang APK.
-2. Jalan-jalan waktu siang: Lembu, Biri-biri & Ayam merayau dengan kaki berayun &
-   mengeluarkan bunyi; langkah kaki, lompat, pecah/letak blok turut berbunyi.
-3. Letak blok TNT (dari Beg Creative atau buat di Crafting), tekan PECAH pada TNT:
-   fius berdesis 1.25 saat berkelip lalu meletup membentuk kawah!
-4. Tukar ke Survival & matikan "Mod Aman" dalam Tetapan, tukar masa ke "Malam":
-   Zombi muncul, bar 10 Hati & 10 Makanan muncul di atas Hotbar; tukar ke "Siang"
-   untuk lihat Zombi terbakar matahari.
-
-[PELAN FASA AKHIR (FASA 10 / 10)]
-- Penalaan & Pengoptimuman Akhir Khas Tablet China Android 8:
-  * Penalaan FPS dinamik / had bingkai jimat bateri & haba (30 / 60 FPS pilihan).
-  * Pilihan Saiz Butang Kawalan (Kecil / Sederhana / Besar) mesra skrin tablet 7"-10".
-  * Pembersihan memori agresif bila onTrimMemory, pengurangan alokasi bingkai (0-GC),
-    dan semakan ketahanan keseluruhan sebelum terbitan stabil v1.0.x!
+[SENARAI SEMAKAN UJIAN AKHIR v1.0.x DI TABLET ANDROID 8]
+1. Kemas kini manual dari v0.9.x -> v1.0.x berjalan lancar tanpa beku.
+2. Buka TETAPAN -> tatal semua 8 tetapan -> cuba Had FPS 30 (Jimat Bateri) &
+   Saiz Butang Besar/Kecil -> tiada pertindihan dengan Hotbar.
+3. Sorok "Paparan Info FPS" untuk skrin permainan bersih khas untuk anak main.
+4. Terjun & selam dalam tasik air -> skrin bertukar kabus biru laut dalam air.
+5. Kunci skrin / keluar app / buka semula -> dunia, binaan, beg & semua tetapan
+   kekal tersimpan utuh tanpa force close.

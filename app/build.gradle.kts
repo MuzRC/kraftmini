@@ -6,7 +6,7 @@ plugins {
 }
 
 val dynamicVersionCode = (System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1).coerceAtLeast(1)
-val dynamicVersionName = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "0.1.0"
+val dynamicVersionName = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.0.0"
 
 android {
     namespace = "com.muz.kraftmini"
