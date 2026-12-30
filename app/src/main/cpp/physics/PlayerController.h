@@ -13,6 +13,7 @@ public:
     PlayerController() = default;
 
     void resetToSpawn(const World& world);
+    void setPosition(float x, float y, float z);
     void setFlying(bool flying);
     bool isFlying() const { return flying_; }
     bool isOnGround() const { return onGround_; }

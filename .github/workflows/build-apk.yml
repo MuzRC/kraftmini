@@ -46,7 +46,7 @@ jobs:
       - name: Build Signed Release APK
         env:
           VERSION_CODE: ${{ github.run_number }}
-          VERSION_NAME: 0.7.${{ github.run_number }}
+          VERSION_NAME: 0.8.${{ github.run_number }}
           SIGNING_STORE_FILE: ${{ runner.temp }}/kraftmini-release.keystore
           SIGNING_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
@@ -56,7 +56,7 @@ jobs:
 
       - name: Prepare Release Artifact
         env:
-          VERSION_NAME: 0.7.${{ github.run_number }}
+          VERSION_NAME: 0.8.${{ github.run_number }}
         run: |
           APK_SRC="app/build/outputs/apk/release/app-release.apk"
           if [ ! -f "$APK_SRC" ]; then
@@ -75,15 +75,15 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.7.${{ github.run_number }}
-          name: KraftMini v0.7.${{ github.run_number }} (Fasa 7)
+          tag_name: v0.8.${{ github.run_number }}
+          name: KraftMini v0.8.${{ github.run_number }} (Fasa 8)
           body: |
-            Binaan automatik KraftMini v0.7.${{ github.run_number }}.
+            Binaan automatik KraftMini v0.8.${{ github.run_number }}.
 
-            **Sorotan Fasa 7:**
-            - Skrin Menu Utama gaya MCPE dengan kamera 3D berpusing di latar belakang (MAIN, DUNIA BARU, TETAPAN & Kemas Kini)
-            - Pilihan Dunia Baharu: Mod Creative / Survival, Jenis Peta Bukit & Pokok atau Tanah Rata (Superflat) + Seed
-            - Hotbar 9 slot + butang Beg (...) & sistem Crafting berasaskan resipi JSON (assets/data/recipes.json)
-            - 10 blok binaan & hiasan baharu (27 jenis blok): Meja Kerja, Batu Bata, Rak Buku, Kain Warna-warni, Blok Berlian, Salji & TNT
-            - Menu Jeda (||) dalam permainan & kawalan sensitiviti kamera + suis paparan diagnostik
-          files: release_out/KraftMini-v0.7.${{ github.run_number }}.apk
+            **Sorotan Fasa 8:**
+            - Sistem Simpan & Muat Dunia penuh: simpan chunk yang diubah sahaja dalam format binari mampatan zlib (.kmc) dengan penulisan atomik (.tmp -> rename)
+            - Metadata dunia lengkap (meta.json): nama dunia, seed, jenis peta, mod, kedudukan/pandangan pemain, masa siang-malam & isi Beg/Hotbar 27 slot
+            - Senarai Dunia Tersimpan pada Menu Utama (pilih, sambung main, cipta dunia dengan nama sendiri & padam dengan pengesahan)
+            - Auto-simpan berkala (setiap 60 saat), semasa jeda/keluar app (onPause), semasa chunk jauh dipunggah, serta butang Simpan manual
+            - Tetapan peranti (RD, sensitiviti kamera, paparan FPS) kekal diingati selepas tutup app
+          files: release_out/KraftMini-v0.8.${{ github.run_number }}.apk

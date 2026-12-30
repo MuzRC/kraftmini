@@ -375,23 +375,43 @@
                 android:layout_height="46dp"
                 android:layout_marginBottom="8dp"
                 android:background="@drawable/bg_hud_button"
-                android:text="MAIN"
+                android:text="SAMBUNG MAIN"
                 android:textAllCaps="false"
                 android:textColor="#FFFFFFFF"
-                android:textSize="16sp"
+                android:textSize="15sp"
                 android:textStyle="bold" />
 
-            <Button
-                android:id="@+id/btnMenuNewWorld"
+            <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="44dp"
+                android:layout_height="wrap_content"
                 android:layout_marginBottom="8dp"
-                android:background="@drawable/bg_hud_button_secondary"
-                android:text="DUNIA BARU"
-                android:textAllCaps="false"
-                android:textColor="#FFFFE082"
-                android:textSize="14sp"
-                android:textStyle="bold" />
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnMenuWorldList"
+                    android:layout_width="0dp"
+                    android:layout_height="42dp"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_hud_button_secondary"
+                    android:text="SENARAI DUNIA"
+                    android:textAllCaps="false"
+                    android:textColor="#FFFFE082"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/btnMenuNewWorld"
+                    android:layout_width="0dp"
+                    android:layout_height="42dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_hud_button_secondary"
+                    android:text="DUNIA BARU"
+                    android:textAllCaps="false"
+                    android:textColor="#FFA5D6A7"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -425,6 +445,71 @@
             </LinearLayout>
         </LinearLayout>
 
+        <!-- Kad Senarai Dunia Tersimpan -->
+        <LinearLayout
+            android:id="@+id/cardWorldList"
+            android:layout_width="420dp"
+            android:layout_height="330dp"
+            android:layout_gravity="center"
+            android:background="@drawable/bg_menu_card"
+            android:orientation="vertical"
+            android:padding="16dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="10dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Dunia Tersimpan"
+                    android:textColor="#FFFFE082"
+                    android:textSize="18sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/btnWorldListCreate"
+                    android:layout_width="wrap_content"
+                    android:layout_height="34dp"
+                    android:background="@drawable/bg_hud_button"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:text="+ Baru"
+                    android:textAllCaps="false"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <ScrollView
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1">
+
+                <LinearLayout
+                    android:id="@+id/worldListContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+            </ScrollView>
+
+            <Button
+                android:id="@+id/btnWorldListBack"
+                android:layout_width="match_parent"
+                android:layout_height="38dp"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_hud_button_secondary"
+                android:text="Kembali ke Menu Utama"
+                android:textAllCaps="false"
+                android:textColor="#FFFFFFFF"
+                android:textSize="13sp" />
+        </LinearLayout>
+
         <!-- Kad Cipta Dunia Baharu -->
         <LinearLayout
             android:id="@+id/cardNewWorld"
@@ -433,17 +518,34 @@
             android:layout_gravity="center"
             android:background="@drawable/bg_menu_card"
             android:orientation="vertical"
-            android:padding="18dp"
+            android:padding="16dp"
             android:visibility="gone">
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="10dp"
+                android:layout_marginBottom="8dp"
                 android:text="Cipta Dunia Baharu"
                 android:textColor="#FFFFE082"
-                android:textSize="18sp"
+                android:textSize="17sp"
                 android:textStyle="bold" />
+
+            <EditText
+                android:id="@+id/etWorldName"
+                android:layout_width="match_parent"
+                android:layout_height="38dp"
+                android:layout_marginBottom="8dp"
+                android:background="@drawable/bg_hotbar_slot"
+                android:hint="Nama Dunia (contoh: Rumah Saya)"
+                android:imeOptions="actionDone"
+                android:inputType="textCapWords"
+                android:maxLength="24"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:singleLine="true"
+                android:textColor="#FFFFFFFF"
+                android:textColorHint="#99DDE6F0"
+                android:textSize="13sp" />
 
             <TextView
                 android:layout_width="wrap_content"
@@ -620,13 +722,25 @@
             <Button
                 android:id="@+id/btnPauseResume"
                 android:layout_width="match_parent"
-                android:layout_height="44dp"
+                android:layout_height="42dp"
                 android:layout_marginBottom="8dp"
                 android:background="@drawable/bg_hud_button"
                 android:text="SAMBUNG MAIN"
                 android:textAllCaps="false"
                 android:textColor="#FFFFFFFF"
                 android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btnPauseSaveNow"
+                android:layout_width="match_parent"
+                android:layout_height="38dp"
+                android:layout_marginBottom="8dp"
+                android:background="@drawable/bg_hud_button_secondary"
+                android:text="Simpan Dunia Sekarang"
+                android:textAllCaps="false"
+                android:textColor="#FFA5D6A7"
+                android:textSize="13sp"
                 android:textStyle="bold" />
 
             <Button

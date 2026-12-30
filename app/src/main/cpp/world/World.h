@@ -1,5 +1,6 @@
 #pragma once
 
+#include "storage/ChunkStorage.h"
 #include "world/Chunk.h"
 #include "world/ChunkMesher.h"
 #include "world/WorldGen.h"
@@ -11,6 +12,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <thread>
 #include <unordered_map>
 #include <unordered_set>
@@ -20,21 +22,25 @@ namespace km {
 
 class World {
 public:
-    explicit World(uint32_t seed = 20260401u, bool flatWorld = false);
-    uint32_t seed() const { return generator_.seed(); }
-    bool isFlatWorld() const { return generator_.isFlatWorld(); }
+    explicit World(
+        uint32_t seed = 20260401u,
+        bool flatWorld = false,
+        const std::string& chunksDir = ""
+    );
     ~World();
 
     World(const World&) = delete;
     World& operator=(const World&) = delete;
 
+    uint32_t seed() const { return generator_.seed(); }
+    bool isFlatWorld() const { return generator_.isFlatWorld(); }
+
     void setRenderDistance(int radiusChunks);
     int renderDistance() const { return renderDistance_; }
 
-    // Jana 3x3 chunk teras di sekitar titik mula secara segera supaya skrin tidak kosong
+    // Jana / muat 3x3 chunk teras di sekitar titik pemain supaya skrin tidak kosong
     void primeSpawnArea(int centerCx, int centerCz);
 
-    // Dipanggil setiap bingkai di render thread (ada bajet masa supaya 0 stutter)
     void updateStreaming(
         float playerX,
         float playerZ,
@@ -49,6 +55,9 @@ public:
         int maxChunks,
         const std::function<void(const ChunkMeshData&)>& onMeshReady
     );
+
+    // Simpan semua chunk yang telah diubah oleh pemain ke storan .kmc (zlib)
+    int saveAllModifiedChunks();
 
     Chunk* findChunk(int cx, int cz);
     const Chunk* findChunk(int cx, int cz) const;
@@ -65,6 +74,7 @@ private:
     static int floorDiv16(int v);
     static int floorMod16(int v);
 
+    void loadOrGenerateChunk(Chunk& chunk);
     void workerLoop();
     void enqueueMissingChunks(int centerCx, int centerCz);
     void unloadFarChunks(
@@ -75,15 +85,15 @@ private:
     void integrateReadyChunks(int centerCx, int centerCz, int maxPerFrame);
 
     WorldGen generator_;
+    ChunkStorage storage_;
     std::unordered_map<int64_t, std::unique_ptr<Chunk>> chunks_;
     ChunkMeshData scratchMesh_;
 
-    int renderDistance_ = 4; // Lalai 4 chunk: seimbang untuk tablet Android 8 (RAM ~1.7 MB)
+    int renderDistance_ = 4;
     int lastPlayerCx_ = 0x7fffffff;
     int lastPlayerCz_ = 0x7fffffff;
     bool needsRescan_ = true;
 
-    // Lapisan multi-threading terpencil (worker jana Chunk secara bebas tanpa kongsi pointer)
     std::thread workerThread_;
     std::mutex queueMutex_;
     std::condition_variable queueCv_;

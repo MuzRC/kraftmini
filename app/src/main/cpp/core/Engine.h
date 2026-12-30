@@ -7,6 +7,7 @@
 #include "world/BlockRegistry.h"
 #include "world/World.h"
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -16,6 +17,22 @@
 #include <vector>
 
 namespace km {
+
+struct WorldLoadRequest {
+    uint32_t seed = 20260401u;
+    bool flatWorld = false;
+    bool creativeMode = true;
+    std::string chunksDir;
+    bool hasSavedPose = false;
+    float playerX = 2.5f;
+    float playerY = 33.0f;
+    float playerZ = 9.5f;
+    float playerYaw = 0.0f;
+    float playerPitch = -0.10f;
+    bool isFlying = false;
+    int timeMode = 0;
+    float timeOfDay = 0.18f;
+};
 
 class Engine {
 public:
@@ -34,13 +51,17 @@ public:
     void resetCamera();
     void setRenderDistance(int radiusChunks);
 
-    // Kawalan menu & mod permainan Fasa 7
     void setMenuOrbitMode(bool orbitActive);
     void setCreativeMode(bool creative);
     bool isCreativeMode() const { return creativeMode_.load(); }
-    void requestNewWorld(uint32_t seed, bool flatWorld, bool creativeMode);
+    void requestLoadWorld(const WorldLoadRequest& req);
     void setTimeMode(int mode);
     int cycleTimeMode();
+
+    // Simpan semua chunk terubah ke disk secara segerak & selamat thread
+    int saveWorldNow();
+    // Pulangkan [x, y, z, yaw, pitch, isFlying(0/1), timeOfDay]
+    std::array<float, 7> getPlayerState() const;
 
     bool toggleFlyMode();
     bool isFlying() const { return desiredFlying_.load(); }
@@ -48,9 +69,6 @@ public:
     void requestBreakBlock();
     void requestPlaceBlock();
 
-    // Kod acara blok untuk sinkronisasi Beg Survival di Kotlin:
-    //   +dropBlockId = blok berjaya dipecahkan (hasil tuaian)
-    //   -placedBlockId = blok berjaya diletakkan (guna 1 item)
     std::vector<int> drainBlockEvents();
 
     std::string gpuInfo() const;
@@ -61,16 +79,19 @@ public:
 
 private:
     void applyRenderDistanceLocked(int rd);
-    void applyNewWorldOnGlThread(uint32_t seed, bool flatWorld, bool creativeMode);
+    void applyLoadWorldOnGlThread(const WorldLoadRequest& req);
     void resetPlayerToSpawn();
     bool handleBlockBreak(const RaycastHit& hit);
     bool handleBlockPlace(const RaycastHit& hit, uint8_t blockId);
     void pushBlockEvent(int code);
+    void snapshotPlayerStateLocked();
 
     std::unique_ptr<GlRenderer> renderer_;
     std::unique_ptr<World> world_;
     Camera camera_;
     PlayerController player_;
+
+    mutable std::mutex worldOpMutex_;
 
     mutable std::mutex inputMutex_;
     float moveForward_ = 0.0f;
@@ -84,12 +105,10 @@ private:
     int pendingBreakCount_ = 0;
     int pendingPlaceCount_ = 0;
 
-    bool newWorldPending_ = false;
-    uint32_t pendingWorldSeed_ = 20260401u;
-    bool pendingWorldFlat_ = false;
-    bool pendingWorldCreative_ = true;
+    bool loadWorldPending_ = false;
+    WorldLoadRequest pendingLoadReq_{};
 
-    std::atomic<bool> menuOrbit_{true}; // Mula pada skrin Menu Utama dengan kamera orbit 3D
+    std::atomic<bool> menuOrbit_{true};
     std::atomic<bool> creativeMode_{true};
     std::atomic<bool> desiredFlying_{false};
     std::atomic<int> selectedBlockId_{static_cast<int>(BLK_PLANKS)};
@@ -100,6 +119,7 @@ private:
     mutable std::mutex statsMutex_;
     std::string posText_ = "XYZ: 2.5, 33.0, 9.5";
     std::string worldStatsText_ = "Chunk: --";
+    std::array<float, 7> cachedPlayerState_{2.5f, 33.0f, 9.5f, 0.0f, -0.10f, 0.0f, 0.18f};
 
     std::chrono::steady_clock::time_point lastFrameTime_;
     bool hasLastFrame_ = false;
@@ -109,7 +129,7 @@ private:
     int fpsFrames_ = 0;
     std::atomic<float> currentFps_{0.0f};
     std::atomic<int> activeRenderDistance_{4};
-    std::atomic<int> timeMode_{0}; // 0=Auto, 1=Siang, 2=Senja, 3=Malam
+    std::atomic<int> timeMode_{0};
     float timeOfDay_ = 0.18f;
     float elapsedSec_ = 0.0f;
     float orbitAngle_ = 0.35f;

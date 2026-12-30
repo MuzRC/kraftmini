@@ -17,6 +17,7 @@ add_library(kraftmini SHARED
     world/ChunkMesher.cpp
     world/WorldGen.cpp
     world/World.cpp
+    storage/ChunkStorage.cpp
     physics/Raycast.cpp
     physics/PlayerController.cpp
 )

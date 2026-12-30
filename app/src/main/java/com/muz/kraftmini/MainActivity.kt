@@ -2,7 +2,9 @@ package com.muz.kraftmini
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.AlertDialog
 import android.content.ComponentCallbacks2
+import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -17,16 +19,20 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.muz.kraftmini.gameplay.BlockCatalog
 import com.muz.kraftmini.gameplay.InventoryManager
+import com.muz.kraftmini.storage.WorldMetadata
+import com.muz.kraftmini.storage.WorldStorageManager
 import com.muz.kraftmini.ui.InventoryDialog
 import com.muz.kraftmini.updater.ApkInstaller
 import com.muz.kraftmini.updater.ReleaseInfo
@@ -66,11 +72,15 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvSelectedBlockName: TextView
     private lateinit var quickHotbarContainer: LinearLayout
 
-    // Menu Utama & Dunia Baharu
+    // Menu Utama, Senarai Dunia & Dunia Baharu
     private lateinit var mainMenuOverlay: FrameLayout
     private lateinit var cardMainMenu: LinearLayout
+    private lateinit var cardWorldList: LinearLayout
+    private lateinit var worldListContainer: LinearLayout
     private lateinit var cardNewWorld: LinearLayout
     private lateinit var tvMenuVersion: TextView
+    private lateinit var btnMenuPlay: Button
+    private lateinit var etWorldName: EditText
     private lateinit var btnModeCreative: Button
     private lateinit var btnModeSurvival: Button
     private lateinit var btnMapHills: Button
@@ -94,10 +104,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnUpdateAction: Button
     private lateinit var btnUpdateCancel: Button
 
+    private lateinit var worldStorage: WorldStorageManager
     private lateinit var inventory: InventoryManager
     private var tileBitmaps: Map<Int, Bitmap> = emptyMap()
     private val hotbarSlots = mutableListOf<HotbarSlotHolder>()
     private var inventoryDialog: InventoryDialog? = null
+
+    private var activeWorld: WorldMetadata? = null
+    private var worldLoadedInNative = false
 
     // Keadaan permainan & tetapan
     private var inGame = false
@@ -106,8 +120,8 @@ class MainActivity : AppCompatActivity() {
     private var newWorldFlat = false
     private var newWorldSeed = 20260401
     private var currentRenderDist = 4
-    private var currentSensLevel = 1 // 0=Perlahan, 1=Sederhana, 2=Laju
-    private var currentTimeMode = 0  // 0=Auto, 1=Siang, 2=Senja, 3=Malam
+    private var currentSensLevel = 1
+    private var currentTimeMode = 0
     private var showDebugHud = true
 
     // Status kawalan sentuh
@@ -130,6 +144,16 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // Auto-simpan senyap setiap 60 saat semasa sedang bermain
+    private val periodicAutoSave = object : Runnable {
+        override fun run() {
+            if (inGame && worldLoadedInNative) {
+                saveActiveWorld(showToast = false)
+                mainHandler.postDelayed(this, 60_000L)
+            }
+        }
+    }
+
     private var pendingAutoInstallFile: File? = null
     private var awaitingInstallPermission = false
     private var autoInstallTriggeredForPath: String? = null
@@ -144,9 +168,11 @@ class MainActivity : AppCompatActivity() {
         NativeBridge.nativeInit()
         setContentView(R.layout.activity_main)
 
+        worldStorage = WorldStorageManager(this)
         inventory = InventoryManager(this)
         tileBitmaps = AssetTextureLoader.loadAtlasTiles(this, BlockCatalog.allTileIndices(), 64)
 
+        loadAppPreferences()
         bindViews()
         setupListeners()
         setupMovementControls()
@@ -154,16 +180,34 @@ class MainActivity : AppCompatActivity() {
         buildHotbarSlots()
 
         val primaryAbi = Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown"
-        val verLabel = "KraftMini v${BuildConfig.VERSION_NAME} (ABI: $primaryAbi)"
-        tvTitleVersion.text = verLabel
+        tvTitleVersion.text = "KraftMini v${BuildConfig.VERSION_NAME} (ABI: $primaryAbi)"
         tvMenuVersion.text = "v${BuildConfig.VERSION_NAME} • Edisi Ringan Android 8"
 
-        applyRenderDistance(currentRenderDist)
-        applySensitivity(currentSensLevel)
+        applyRenderDistance(currentRenderDist, savePref = false)
+        applySensitivity(currentSensLevel, savePref = false)
         applyTimeModeUi(currentTimeMode)
+        applyDebugHudVisibility(showDebugHud, savePref = false)
         refreshNewWorldCardUi()
-        refreshHotbarUi()
+
+        // Muat dunia terakhir sebagai latar belakang orbit Menu Utama
+        val latest = worldStorage.ensureDefaultWorld()
+        loadWorldIntoNative(latest, enterPlayImmediately = false)
         showMainMenu()
+    }
+
+    private fun loadAppPreferences() {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        currentRenderDist = prefs.getInt(KEY_RD, 4).coerceIn(3, 6)
+        currentSensLevel = prefs.getInt(KEY_SENS, 1).coerceIn(0, 2)
+        showDebugHud = prefs.getBoolean(KEY_DEBUG_HUD, true)
+    }
+
+    private fun saveAppPreferences() {
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+            .putInt(KEY_RD, currentRenderDist)
+            .putInt(KEY_SENS, currentSensLevel)
+            .putBoolean(KEY_DEBUG_HUD, showDebugHud)
+            .apply()
     }
 
     private fun bindViews() {
@@ -188,8 +232,12 @@ class MainActivity : AppCompatActivity() {
 
         mainMenuOverlay = findViewById(R.id.mainMenuOverlay)
         cardMainMenu = findViewById(R.id.cardMainMenu)
+        cardWorldList = findViewById(R.id.cardWorldList)
+        worldListContainer = findViewById(R.id.worldListContainer)
         cardNewWorld = findViewById(R.id.cardNewWorld)
         tvMenuVersion = findViewById(R.id.tvMenuVersion)
+        btnMenuPlay = findViewById(R.id.btnMenuPlay)
+        etWorldName = findViewById(R.id.etWorldName)
         btnModeCreative = findViewById(R.id.btnModeCreative)
         btnModeSurvival = findViewById(R.id.btnModeSurvival)
         btnMapHills = findViewById(R.id.btnMapHills)
@@ -245,19 +293,35 @@ class MainActivity : AppCompatActivity() {
         }
 
         // Menu Utama
-        findViewById<Button>(R.id.btnMenuPlay).setOnClickListener {
-            enterGame()
+        btnMenuPlay.setOnClickListener {
+            val target = activeWorld ?: worldStorage.ensureDefaultWorld()
+            if (!worldLoadedInNative || activeWorld?.id != target.id) {
+                loadWorldIntoNative(target, enterPlayImmediately = true)
+            } else {
+                enterGame()
+            }
+        }
+        findViewById<Button>(R.id.btnMenuWorldList).setOnClickListener {
+            openWorldListCard()
         }
         findViewById<Button>(R.id.btnMenuNewWorld).setOnClickListener {
-            cardMainMenu.visibility = View.GONE
-            cardNewWorld.visibility = View.VISIBLE
-            refreshNewWorldCardUi()
+            openNewWorldCard()
         }
         findViewById<Button>(R.id.btnMenuSettings).setOnClickListener {
             openSettings(fromMainMenu = true)
         }
         findViewById<Button>(R.id.btnMenuCheckUpdate).setOnClickListener {
             triggerManualUpdateCheck()
+        }
+
+        // Senarai Dunia
+        findViewById<Button>(R.id.btnWorldListCreate).setOnClickListener {
+            openNewWorldCard()
+        }
+        findViewById<Button>(R.id.btnWorldListBack).setOnClickListener {
+            cardWorldList.visibility = View.GONE
+            cardMainMenu.visibility = View.VISIBLE
+            refreshMainMenuPlayLabel()
         }
 
         // Dunia Baharu
@@ -286,10 +350,14 @@ class MainActivity : AppCompatActivity() {
             cardMainMenu.visibility = View.VISIBLE
         }
         findViewById<Button>(R.id.btnCreateWorldGo).setOnClickListener {
-            inventory.resetForMode(creative = newWorldCreative)
-            NativeBridge.nativeRequestNewWorld(newWorldSeed, newWorldFlat, newWorldCreative)
-            refreshHotbarUi()
-            enterGame()
+            val typedName = etWorldName.text.toString().trim()
+            val meta = worldStorage.createWorld(
+                name = typedName,
+                seed = newWorldSeed,
+                flatWorld = newWorldFlat,
+                creativeMode = newWorldCreative
+            )
+            loadWorldIntoNative(meta, enterPlayImmediately = true)
         }
 
         // HUD Permainan
@@ -311,9 +379,13 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnPauseResume).setOnClickListener {
             resumeFromPause()
         }
+        findViewById<Button>(R.id.btnPauseSaveNow).setOnClickListener {
+            saveActiveWorld(showToast = true)
+        }
         btnPauseSwitchMode.setOnClickListener {
             val nextCreative = !inventory.isCreative
             inventory.resetForMode(creative = nextCreative)
+            activeWorld?.creativeMode = nextCreative
             NativeBridge.nativeSetCreativeMode(nextCreative)
             syncGameModeHud()
             refreshHotbarUi()
@@ -330,16 +402,17 @@ class MainActivity : AppCompatActivity() {
             triggerManualUpdateCheck()
         }
         findViewById<Button>(R.id.btnPauseMainMenu).setOnClickListener {
+            saveActiveWorld(showToast = true)
             showMainMenu()
         }
 
         // Tetapan
         btnSetRenderDist.setOnClickListener {
             val nextRd = if (currentRenderDist >= 6) 3 else currentRenderDist + 1
-            applyRenderDistance(nextRd)
+            applyRenderDistance(nextRd, savePref = true)
         }
         btnSetSensitivity.setOnClickListener {
-            applySensitivity((currentSensLevel + 1) % 3)
+            applySensitivity((currentSensLevel + 1) % 3, savePref = true)
         }
         btnSetTimeMode.setOnClickListener {
             currentTimeMode = (currentTimeMode + 1) % 4
@@ -347,9 +420,7 @@ class MainActivity : AppCompatActivity() {
             applyTimeModeUi(currentTimeMode)
         }
         btnSetDebugHud.setOnClickListener {
-            showDebugHud = !showDebugHud
-            debugStatsPanel.visibility = if (showDebugHud) View.VISIBLE else View.GONE
-            btnSetDebugHud.text = if (showDebugHud) "Paparan Info FPS: Hidup" else "Paparan Info FPS: Sorok"
+            applyDebugHudVisibility(!showDebugHud, savePref = true)
         }
         findViewById<Button>(R.id.btnSettingsClose).setOnClickListener {
             cardSettings.visibility = View.GONE
@@ -385,8 +456,212 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun loadWorldIntoNative(meta: WorldMetadata, enterPlayImmediately: Boolean) {
+        if (worldLoadedInNative && activeWorld != null && activeWorld?.id != meta.id) {
+            saveActiveWorld(showToast = false)
+        }
+        activeWorld = meta
+        worldLoadedInNative = true
+
+        if (meta.inventoryFlat.size >= InventoryManager.TOTAL_SLOTS * 2) {
+            inventory.importSlots(meta.inventoryFlat, meta.selectedHotbarIndex, meta.creativeMode)
+        } else {
+            inventory.resetForMode(meta.creativeMode)
+        }
+
+        currentTimeMode = meta.timeMode.coerceIn(0, 3)
+        applyTimeModeUi(currentTimeMode)
+
+        val chunksPath = worldStorage.chunksDir(meta.id).absolutePath
+        NativeBridge.nativeLoadWorld(
+            seed = meta.seed,
+            flatWorld = meta.flatWorld,
+            creativeMode = meta.creativeMode,
+            chunksDir = chunksPath,
+            hasSavedPose = meta.hasSavedPose,
+            px = meta.playerX,
+            py = meta.playerY,
+            pz = meta.playerZ,
+            yaw = meta.playerYaw,
+            pitch = meta.playerPitch,
+            isFlying = meta.isFlying,
+            timeMode = currentTimeMode,
+            timeOfDay = meta.timeOfDay
+        )
+
+        refreshHotbarUi()
+        refreshMainMenuPlayLabel()
+
+        if (enterPlayImmediately) {
+            meta.lastPlayedMs = System.currentTimeMillis()
+            worldStorage.saveMetadata(meta)
+            enterGame()
+        }
+    }
+
+    private fun saveActiveWorld(showToast: Boolean) {
+        val meta = activeWorld ?: return
+        if (!worldLoadedInNative) return
+
+        val savedChunks = NativeBridge.nativeSaveWorldNow()
+        val st = NativeBridge.nativeGetPlayerState()
+        if (st.size >= 7) {
+            meta.hasSavedPose = true
+            meta.playerX = st[0]
+            meta.playerY = st[1]
+            meta.playerZ = st[2]
+            meta.playerYaw = st[3]
+            meta.playerPitch = st[4]
+            meta.isFlying = st[5] > 0.5f
+            meta.timeOfDay = st[6]
+        }
+        meta.creativeMode = inventory.isCreative
+        meta.timeMode = currentTimeMode
+        meta.selectedHotbarIndex = inventory.selectedHotbarIndex
+        meta.inventoryFlat = inventory.exportSlots()
+        meta.lastPlayedMs = System.currentTimeMillis()
+        worldStorage.saveMetadata(meta)
+
+        if (showToast) {
+            val detail = if (savedChunks > 0) " ($savedChunks kawasan baharu)" else ""
+            Toast.makeText(this, "Dunia '${meta.name}' disimpan!$detail", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun refreshMainMenuPlayLabel() {
+        val latest = activeWorld ?: worldStorage.listWorlds().firstOrNull()
+        btnMenuPlay.text = if (latest != null) "MAIN: ${latest.name}" else "MAIN"
+    }
+
+    private fun openNewWorldCard() {
+        cardMainMenu.visibility = View.GONE
+        cardWorldList.visibility = View.GONE
+        cardNewWorld.visibility = View.VISIBLE
+        etWorldName.setText("")
+        newWorldSeed = Random.nextInt(100000, 99999999)
+        refreshNewWorldCardUi()
+    }
+
+    private fun openWorldListCard() {
+        cardMainMenu.visibility = View.GONE
+        cardNewWorld.visibility = View.GONE
+        cardWorldList.visibility = View.VISIBLE
+        populateWorldListUi()
+    }
+
+    private fun populateWorldListUi() {
+        worldListContainer.removeAllViews()
+        val worlds = worldStorage.listWorlds()
+        val density = resources.displayMetrics.density
+        fun dp(v: Int): Int = (v * density).toInt()
+
+        if (worlds.isEmpty()) {
+            val emptyTv = TextView(this).apply {
+                text = "Belum ada dunia tersimpan. Tekan '+ Baru' untuk cipta dunia pertama."
+                setTextColor(Color.parseColor("#DDE6F0"))
+                textSize = 13f
+                setPadding(dp(8), dp(16), dp(8), dp(16))
+            }
+            worldListContainer.addView(emptyTv)
+            return
+        }
+
+        for (meta in worlds) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setBackgroundResource(
+                    if (activeWorld?.id == meta.id) R.drawable.bg_hotbar_slot_selected
+                    else R.drawable.bg_hotbar_slot
+                )
+                setPadding(dp(10), dp(8), dp(8), dp(8))
+                setOnClickListener {
+                    loadWorldIntoNative(meta, enterPlayImmediately = true)
+                }
+            }
+
+            val infoCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+            }
+            val tvName = TextView(this).apply {
+                text = meta.name
+                setTextColor(Color.WHITE)
+                textSize = 14f
+                setTypeface(null, Typeface.BOLD)
+            }
+            val modeStr = if (meta.creativeMode) "Creative" else "Survival"
+            val mapStr = if (meta.flatWorld) "Tanah Rata" else "Bukit"
+            val chunkCount = worldStorage.countSavedChunks(meta.id)
+            val dateStr = WorldStorageManager.formatLastPlayed(meta.lastPlayedMs)
+            val tvSub = TextView(this).apply {
+                text = "$modeStr • $mapStr • $chunkCount binaan • $dateStr"
+                setTextColor(Color.parseColor("#CFD8DC"))
+                textSize = 11f
+            }
+            infoCol.addView(tvName)
+            infoCol.addView(tvSub)
+            row.addView(infoCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+            val btnPlayRow = Button(this).apply {
+                text = "Main"
+                isAllCaps = false
+                setTextColor(Color.WHITE)
+                textSize = 12f
+                setTypeface(null, Typeface.BOLD)
+                setBackgroundResource(R.drawable.bg_hud_button)
+                setPadding(dp(10), 0, dp(10), 0)
+                setOnClickListener {
+                    loadWorldIntoNative(meta, enterPlayImmediately = true)
+                }
+            }
+            row.addView(btnPlayRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34)).apply {
+                marginEnd = dp(6)
+            })
+
+            val btnDel = Button(this).apply {
+                text = "X"
+                setTextColor(Color.WHITE)
+                textSize = 12f
+                setTypeface(null, Typeface.BOLD)
+                setBackgroundResource(R.drawable.bg_action_break)
+                setOnClickListener {
+                    confirmDeleteWorld(meta)
+                }
+            }
+            row.addView(btnDel, LinearLayout.LayoutParams(dp(34), dp(34)))
+
+            worldListContainer.addView(row, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = dp(6)
+            })
+        }
+    }
+
+    private fun confirmDeleteWorld(meta: WorldMetadata) {
+        AlertDialog.Builder(this)
+            .setTitle("Padam '${meta.name}'?")
+            .setMessage("Semua binaan dalam dunia ini akan dipadam secara kekal.")
+            .setPositiveButton("Padam") { _, _ ->
+                val wasActive = (activeWorld?.id == meta.id)
+                worldStorage.deleteWorld(meta.id)
+                if (wasActive) {
+                    activeWorld = null
+                    worldLoadedInNative = false
+                    val next = worldStorage.ensureDefaultWorld()
+                    loadWorldIntoNative(next, enterPlayImmediately = false)
+                }
+                populateWorldListUi()
+                refreshMainMenuPlayLabel()
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
     private fun showMainMenu() {
         inGame = false
+        mainHandler.removeCallbacks(periodicAutoSave)
         clearAllMoveInputs()
         inventoryDialog?.dismiss()
         surfaceView.inputEnabled = false
@@ -396,9 +671,11 @@ class MainActivity : AppCompatActivity() {
         gameHudLayer.visibility = View.GONE
         pauseOverlay.visibility = View.GONE
         cardSettings.visibility = View.GONE
+        cardWorldList.visibility = View.GONE
         cardNewWorld.visibility = View.GONE
         cardMainMenu.visibility = View.VISIBLE
         mainMenuOverlay.visibility = View.VISIBLE
+        refreshMainMenuPlayLabel()
     }
 
     private fun enterGame() {
@@ -412,6 +689,9 @@ class MainActivity : AppCompatActivity() {
         surfaceView.inputEnabled = true
         syncGameModeHud()
         refreshHotbarUi()
+
+        mainHandler.removeCallbacks(periodicAutoSave)
+        mainHandler.postDelayed(periodicAutoSave, 60_000L)
     }
 
     private fun showPauseMenu() {
@@ -557,13 +837,14 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun applyRenderDistance(rd: Int) {
+    private fun applyRenderDistance(rd: Int, savePref: Boolean) {
         currentRenderDist = rd.coerceIn(3, 6)
         btnSetRenderDist.text = "Jarak Pandangan: $currentRenderDist Chunk"
         NativeBridge.nativeSetRenderDistance(currentRenderDist)
+        if (savePref) saveAppPreferences()
     }
 
-    private fun applySensitivity(level: Int) {
+    private fun applySensitivity(level: Int, savePref: Boolean) {
         currentSensLevel = level.coerceIn(0, 2)
         val (sens, label) = when (currentSensLevel) {
             0 -> 0.0028f to "Perlahan"
@@ -572,6 +853,14 @@ class MainActivity : AppCompatActivity() {
         }
         surfaceView.lookSensitivity = sens
         btnSetSensitivity.text = "Sensitiviti Kamera: $label"
+        if (savePref) saveAppPreferences()
+    }
+
+    private fun applyDebugHudVisibility(visible: Boolean, savePref: Boolean) {
+        showDebugHud = visible
+        debugStatsPanel.visibility = if (visible) View.VISIBLE else View.GONE
+        btnSetDebugHud.text = if (visible) "Paparan Info FPS: Hidup" else "Paparan Info FPS: Sorok"
+        if (savePref) saveAppPreferences()
     }
 
     private fun applyTimeModeUi(mode: Int) {
@@ -594,7 +883,7 @@ class MainActivity : AppCompatActivity() {
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && currentRenderDist > 3) {
-            applyRenderDistance(3)
+            applyRenderDistance(3, savePref = false)
         }
     }
 
@@ -603,6 +892,10 @@ class MainActivity : AppCompatActivity() {
         when {
             cardSettings.visibility == View.VISIBLE -> {
                 findViewById<Button>(R.id.btnSettingsClose).performClick()
+            }
+            cardWorldList.visibility == View.VISIBLE -> {
+                cardWorldList.visibility = View.GONE
+                cardMainMenu.visibility = View.VISIBLE
             }
             cardNewWorld.visibility == View.VISIBLE -> {
                 cardNewWorld.visibility = View.GONE
@@ -735,6 +1028,10 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         enableImmersiveMode()
         surfaceView.onResume()
+        if (inGame) {
+            mainHandler.removeCallbacks(periodicAutoSave)
+            mainHandler.postDelayed(periodicAutoSave, 60_000L)
+        }
 
         if (awaitingInstallPermission) {
             awaitingInstallPermission = false
@@ -747,7 +1044,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
+        mainHandler.removeCallbacks(periodicAutoSave)
         clearAllMoveInputs()
+        // Auto-simpan segera sebelum Android 8 sempat menghentikan proses latar belakang
+        if (inGame && worldLoadedInNative) {
+            saveActiveWorld(showToast = false)
+        }
         surfaceView.onPause()
         super.onPause()
     }
@@ -755,6 +1057,9 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         inventoryDialog?.dismiss()
         if (isFinishing) {
+            if (inGame && worldLoadedInNative) {
+                saveActiveWorld(showToast = false)
+            }
             NativeBridge.nativeOnDestroy()
         }
         super.onDestroy()
@@ -855,6 +1160,9 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
+        if (inGame && worldLoadedInNative) {
+            saveActiveWorld(showToast = false)
+        }
         surfaceView.onPause()
         mainHandler.postDelayed({
             val result = ApkInstaller.launchInstaller(this, apkFile)
@@ -895,5 +1203,9 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val REQ_NOTIF_PERMISSION = 4001
+        private const val PREFS_NAME = "kraftmini_prefs"
+        private const val KEY_RD = "render_distance"
+        private const val KEY_SENS = "look_sensitivity"
+        private const val KEY_DEBUG_HUD = "show_debug_hud"
     }
 }

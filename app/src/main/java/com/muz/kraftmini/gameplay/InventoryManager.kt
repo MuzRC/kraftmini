@@ -68,6 +68,34 @@ class InventoryManager(context: Context) {
         }
     }
 
+    fun exportSlots(): IntArray {
+        val out = IntArray(TOTAL_SLOTS * 2)
+        for (i in 0 until TOTAL_SLOTS) {
+            out[i * 2] = slots[i].blockId
+            out[i * 2 + 1] = slots[i].count
+        }
+        return out
+    }
+
+    fun importSlots(flat: IntArray, selectedIdx: Int, creative: Boolean) {
+        isCreative = creative
+        if (flat.size < TOTAL_SLOTS * 2) {
+            resetForMode(creative)
+            return
+        }
+        for (i in 0 until TOTAL_SLOTS) {
+            val bid = flat[i * 2]
+            val cnt = flat[i * 2 + 1]
+            if (bid > 0 && cnt > 0) {
+                slots[i].blockId = bid
+                slots[i].count = cnt.coerceAtMost(MAX_STACK)
+            } else {
+                slots[i].clear()
+            }
+        }
+        selectedHotbarIndex = selectedIdx.coerceIn(0, HOTBAR_SIZE - 1)
+    }
+
     fun selectHotbar(index: Int) {
         selectedHotbarIndex = index.coerceIn(0, HOTBAR_SIZE - 1)
     }

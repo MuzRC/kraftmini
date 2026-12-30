@@ -17,10 +17,14 @@ int World::floorMod16(int v) {
     return v & 15;
 }
 
-World::World(uint32_t seed, bool flatWorld)
-    : generator_(seed, flatWorld) {
+World::World(uint32_t seed, bool flatWorld, const std::string& chunksDir)
+    : generator_(seed, flatWorld),
+      storage_(chunksDir) {
     workerThread_ = std::thread(&World::workerLoop, this);
-    KM_LOGI("World Fasa 7 dimulakan (seed=%u, flat=%d, RD=%d)", seed, flatWorld ? 1 : 0, renderDistance_);
+    KM_LOGI(
+        "World Fasa 8 dimulakan (seed=%u, flat=%d, storage=%s)",
+        seed, flatWorld ? 1 : 0, chunksDir.empty() ? "OFF" : chunksDir.c_str()
+    );
 }
 
 World::~World() {
@@ -33,8 +37,10 @@ World::~World() {
     if (workerThread_.joinable()) {
         workerThread_.join();
     }
+    // Pastikan tiada perubahan blok hilang sebelum dunia dilepaskan
+    saveAllModifiedChunks();
     chunks_.clear();
-    KM_LOGI("World Fasa 6 ditamatkan dengan bersih");
+    KM_LOGI("World Fasa 8 ditamatkan & disimpan dengan bersih");
 }
 
 void World::setRenderDistance(int radiusChunks) {
@@ -46,8 +52,19 @@ void World::setRenderDistance(int radiusChunks) {
     }
 }
 
+void World::loadOrGenerateChunk(Chunk& chunk) {
+    if (storage_.isEnabled() && storage_.loadChunk(chunk)) {
+        Lighting::computeChunkLocalLight(chunk);
+        chunk.clearModified();
+        chunk.markDirty();
+        return;
+    }
+    generator_.generateChunk(chunk);
+    chunk.clearModified();
+    chunk.markDirty();
+}
+
 void World::primeSpawnArea(int centerCx, int centerCz) {
-    // Jana 3x3 chunk teras secara terus semasa mula supaya pemain terus nampak tanah
     for (int dz = -1; dz <= 1; ++dz) {
         for (int dx = -1; dx <= 1; ++dx) {
             const int cx = centerCx + dx;
@@ -57,12 +74,10 @@ void World::primeSpawnArea(int centerCx, int centerCz) {
                 continue;
             }
             auto chunk = std::make_unique<Chunk>(cx, cz);
-            generator_.generateChunk(*chunk);
-            chunk->markDirty();
+            loadOrGenerateChunk(*chunk);
             chunks_[key] = std::move(chunk);
         }
     }
-    // Selaraskan cahaya merentas sempadan antara 3x3 chunk teras permulaan
     std::unordered_set<int64_t> touched;
     for (int dz = -1; dz <= 1; ++dz) {
         for (int dx = -1; dx <= 1; ++dx) {
@@ -95,8 +110,7 @@ void World::workerLoop() {
         }
 
         auto chunk = std::make_unique<Chunk>(task.first, task.second);
-        generator_.generateChunk(*chunk);
-        chunk->markDirty();
+        loadOrGenerateChunk(*chunk);
 
         {
             std::lock_guard<std::mutex> lock(queueMutex_);
@@ -121,7 +135,6 @@ void World::enqueueMissingChunks(int centerCx, int centerCz) {
 
     std::lock_guard<std::mutex> lock(queueMutex_);
 
-    // Buang tugasan tertunda dalam barisan yang sudah terlalu jauh dari pemain
     std::deque<std::pair<int, int>> filtered;
     const int keepDistSq = (rd + 1) * (rd + 1) + 2;
     for (const auto& item : genQueue_) {
@@ -175,11 +188,17 @@ void World::unloadFarChunks(
     const int maxKeepSq = unloadRadius * unloadRadius + 3;
 
     std::vector<int64_t> toRemove;
-    for (const auto& kv : chunks_) {
-        const Chunk& c = *kv.second;
+    for (auto& kv : chunks_) {
+        Chunk& c = *kv.second;
         const int dx = c.cx() - centerCx;
         const int dz = c.cz() - centerCz;
         if (dx * dx + dz * dz > maxKeepSq) {
+            // Simpan dahulu ke disk sebelum buang dari RAM jika pernah diubah pemain
+            if (c.isModified() && storage_.isEnabled()) {
+                if (storage_.saveChunk(c)) {
+                    c.clearModified();
+                }
+            }
             toRemove.push_back(kv.first);
         }
     }
@@ -190,6 +209,26 @@ void World::unloadFarChunks(
             onChunkUnloaded(key);
         }
     }
+}
+
+int World::saveAllModifiedChunks() {
+    if (!storage_.isEnabled()) {
+        return 0;
+    }
+    int savedCount = 0;
+    for (auto& kv : chunks_) {
+        Chunk& c = *kv.second;
+        if (c.isModified()) {
+            if (storage_.saveChunk(c)) {
+                c.clearModified();
+                ++savedCount;
+            }
+        }
+    }
+    if (savedCount > 0) {
+        KM_LOGI("Berjaya simpan %d chunk terubah ke storan", savedCount);
+    }
+    return savedCount;
 }
 
 void World::integrateReadyChunks(int centerCx, int centerCz, int maxPerFrame) {
@@ -212,7 +251,6 @@ void World::integrateReadyChunks(int centerCx, int centerCz, int maxPerFrame) {
         const int dx = cx - centerCx;
         const int dz = cz - centerCz;
         if (dx * dx + dz * dz > maxKeepSq) {
-            // Pemain sudah terbang jauh sebelum chunk sempat siap; lepaskan RAM terus
             continue;
         }
 
@@ -221,7 +259,6 @@ void World::integrateReadyChunks(int centerCx, int centerCz, int maxPerFrame) {
         Chunk* inserted = ready.get();
         chunks_[key] = std::move(ready);
 
-        // Sebarkan cahaya merentas sempadan chunk baharu dengan jiran yang sedia ada
         std::unordered_set<int64_t> touched;
         Lighting::propagateBordersForNewChunk(*this, *inserted, touched);
         for (int64_t tk : touched) {
@@ -229,7 +266,6 @@ void World::integrateReadyChunks(int centerCx, int centerCz, int maxPerFrame) {
             if (it != chunks_.end()) it->second->markDirty();
         }
 
-        // Tandakan 4 chunk jiran supaya muka sempadan disemak semula (hilang dinding celah)
         if (Chunk* n = findChunk(cx + 1, cz)) n->markDirty();
         if (Chunk* n = findChunk(cx - 1, cz)) n->markDirty();
         if (Chunk* n = findChunk(cx, cz + 1)) n->markDirty();
@@ -254,10 +290,7 @@ void World::updateStreaming(
         enqueueMissingChunks(pcx, pcz);
     }
 
-    // Terima sehingga 3 chunk siap dari worker per bingkai
     integrateReadyChunks(pcx, pcz, 3);
-
-    // Bina semula sehingga 2 mesh chunk paling dekat per bingkai supaya FPS kekal licin
     rebuildImmediateBudget(playerX, playerZ, 2, onMeshReady);
 }
 
@@ -355,8 +388,8 @@ void World::setBlockWorld(int wx, int wy, int wz, uint8_t blockId) {
         return;
     }
     chunk->setBlock(lx, wy, lz, blockId);
+    chunk->markModified();
 
-    // Kemas kini cahaya langit & blok BFS merentas sempadan chunk terjejas
     std::unordered_set<int64_t> touched;
     Lighting::updateLightAtBlock(*this, wx, wy, wz, oldBlockId, blockId, touched);
     for (int64_t tk : touched) {

@@ -1,4 +1,5 @@
 #include <jni.h>
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <mutex>
@@ -132,16 +133,64 @@ Java_com_muz_kraftmini_NativeBridge_nativeSetCreativeMode(JNIEnv*, jobject, jboo
 }
 
 JNIEXPORT void JNICALL
-Java_com_muz_kraftmini_NativeBridge_nativeRequestNewWorld(
-    JNIEnv*, jobject, jint seed, jboolean flatWorld, jboolean creativeMode
+Java_com_muz_kraftmini_NativeBridge_nativeLoadWorld(
+    JNIEnv* env, jobject,
+    jint seed,
+    jboolean flatWorld,
+    jboolean creativeMode,
+    jstring chunksDirJ,
+    jboolean hasSavedPose,
+    jfloat px, jfloat py, jfloat pz,
+    jfloat yaw, jfloat pitch,
+    jboolean isFlying,
+    jint timeMode,
+    jfloat timeOfDay
 ) {
-    if (auto eng = getEngine()) {
-        eng->requestNewWorld(
-            static_cast<uint32_t>(seed),
-            flatWorld == JNI_TRUE,
-            creativeMode == JNI_TRUE
-        );
+    auto eng = getEngine();
+    if (!eng) return;
+
+    km::WorldLoadRequest req{};
+    req.seed = static_cast<uint32_t>(seed);
+    req.flatWorld = (flatWorld == JNI_TRUE);
+    req.creativeMode = (creativeMode == JNI_TRUE);
+    req.hasSavedPose = (hasSavedPose == JNI_TRUE);
+    req.playerX = px;
+    req.playerY = py;
+    req.playerZ = pz;
+    req.playerYaw = yaw;
+    req.playerPitch = pitch;
+    req.isFlying = (isFlying == JNI_TRUE);
+    req.timeMode = timeMode;
+    req.timeOfDay = timeOfDay;
+
+    if (chunksDirJ != nullptr) {
+        const char* chars = env->GetStringUTFChars(chunksDirJ, nullptr);
+        if (chars) {
+            req.chunksDir = chars;
+            env->ReleaseStringUTFChars(chunksDirJ, chars);
+        }
     }
+
+    eng->requestLoadWorld(req);
+}
+
+JNIEXPORT jint JNICALL
+Java_com_muz_kraftmini_NativeBridge_nativeSaveWorldNow(JNIEnv*, jobject) {
+    auto eng = getEngine();
+    return eng ? static_cast<jint>(eng->saveWorldNow()) : 0;
+}
+
+JNIEXPORT jfloatArray JNICALL
+Java_com_muz_kraftmini_NativeBridge_nativeGetPlayerState(JNIEnv* env, jobject) {
+    auto eng = getEngine();
+    std::array<float, 7> st{2.5f, 33.0f, 9.5f, 0.0f, -0.10f, 0.0f, 0.18f};
+    if (eng) {
+        st = eng->getPlayerState();
+    }
+    jfloatArray arr = env->NewFloatArray(7);
+    if (!arr) return nullptr;
+    env->SetFloatArrayRegion(arr, 0, 7, st.data());
+    return arr;
 }
 
 JNIEXPORT void JNICALL

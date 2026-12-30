@@ -51,6 +51,17 @@ void PlayerController::resetToSpawn(const World& world) {
     inWater_ = false;
 }
 
+void PlayerController::setPosition(float x, float y, float z) {
+    posX_ = x;
+    posY_ = std::clamp(y, 1.5f, static_cast<float>(kChunkSizeY - 3));
+    posZ_ = z;
+    velX_ = 0.0f;
+    velY_ = 0.0f;
+    velZ_ = 0.0f;
+    onGround_ = false;
+    inWater_ = false;
+}
+
 void PlayerController::setFlying(bool flying) {
     flying_ = flying;
     if (flying_) {

@@ -7,16 +7,28 @@
 
 namespace km {
 
+namespace {
+inline int floorDiv16(float v) {
+    const int iv = static_cast<int>(std::floor(v));
+    return (iv >= 0) ? (iv >> 4) : ((iv - 15) >> 4);
+}
+} // namespace
+
 Engine::Engine()
     : renderer_(std::make_unique<GlRenderer>()),
-      world_(std::make_unique<World>(20260401u, false)) {
+      world_(std::make_unique<World>(20260401u, false, "")) {
     world_->setRenderDistance(4);
     world_->primeSpawnArea(0, 0);
     resetPlayerToSpawn();
-    KM_LOGI("KraftMini Engine created (Phase 7 Menu + Inventory + Crafting)");
+    snapshotPlayerStateLocked();
+    KM_LOGI("KraftMini Engine created (Phase 8 Save & Load System)");
 }
 
 Engine::~Engine() {
+    std::lock_guard<std::mutex> lock(worldOpMutex_);
+    if (world_) {
+        world_->saveAllModifiedChunks();
+    }
     KM_LOGI("KraftMini Engine destroyed");
 }
 
@@ -26,6 +38,17 @@ void Engine::resetPlayerToSpawn() {
     player_.setFlying(allowFly);
     player_.resetToSpawn(*world_);
     camera_.setPosition(player_.eyeX(), player_.eyeY(), player_.eyeZ(), 0.0f, -0.10f);
+}
+
+void Engine::snapshotPlayerStateLocked() {
+    std::lock_guard<std::mutex> lock(statsMutex_);
+    cachedPlayerState_[0] = player_.x();
+    cachedPlayerState_[1] = player_.y();
+    cachedPlayerState_[2] = player_.z();
+    cachedPlayerState_[3] = camera_.yaw();
+    cachedPlayerState_[4] = camera_.pitch();
+    cachedPlayerState_[5] = player_.isFlying() ? 1.0f : 0.0f;
+    cachedPlayerState_[6] = timeOfDay_;
 }
 
 void Engine::applyRenderDistanceLocked(int rd) {
@@ -42,23 +65,48 @@ void Engine::applyRenderDistanceLocked(int rd) {
     camera_.setFarPlane(farFog + 48.0f);
 }
 
-void Engine::applyNewWorldOnGlThread(uint32_t seed, bool flatWorld, bool creativeMode) {
-    KM_LOGI("Creating new world: seed=%u flat=%d creative=%d", seed, flatWorld ? 1 : 0, creativeMode ? 1 : 0);
+void Engine::applyLoadWorldOnGlThread(const WorldLoadRequest& req) {
+    KM_LOGI(
+        "Loading world: seed=%u flat=%d creative=%d savedPose=%d dir=%s",
+        req.seed, req.flatWorld ? 1 : 0, req.creativeMode ? 1 : 0,
+        req.hasSavedPose ? 1 : 0, req.chunksDir.c_str()
+    );
+
+    if (world_) {
+        world_->saveAllModifiedChunks();
+    }
     if (renderer_) {
         renderer_->clearChunkMeshes();
     }
     world_.reset();
 
-    creativeMode_.store(creativeMode);
-    if (!creativeMode) {
-        desiredFlying_.store(false);
+    creativeMode_.store(req.creativeMode);
+    const bool allowFly = req.creativeMode && req.isFlying;
+    desiredFlying_.store(allowFly);
+    timeMode_.store(std::clamp(req.timeMode, 0, 3));
+    timeOfDay_ = std::clamp(req.timeOfDay, 0.0f, 0.9999f);
+
+    const uint32_t safeSeed = (req.seed == 0u) ? 20260401u : req.seed;
+    const int rd = activeRenderDistance_.load();
+    world_ = std::make_unique<World>(safeSeed, req.flatWorld, req.chunksDir);
+    world_->setRenderDistance(rd);
+
+    const int primeCx = req.hasSavedPose ? floorDiv16(req.playerX) : 0;
+    const int primeCz = req.hasSavedPose ? floorDiv16(req.playerZ) : 0;
+    world_->primeSpawnArea(primeCx, primeCz);
+
+    if (req.hasSavedPose) {
+        player_.setFlying(allowFly);
+        player_.setPosition(req.playerX, req.playerY, req.playerZ);
+        camera_.setPosition(
+            player_.eyeX(), player_.eyeY(), player_.eyeZ(),
+            req.playerYaw, req.playerPitch
+        );
+    } else {
+        resetPlayerToSpawn();
     }
 
-    const int rd = activeRenderDistance_.load();
-    world_ = std::make_unique<World>(seed, flatWorld);
-    world_->setRenderDistance(rd);
-    world_->primeSpawnArea(0, 0);
-    resetPlayerToSpawn();
+    snapshotPlayerStateLocked();
 
     {
         std::lock_guard<std::mutex> lock(eventMutex_);
@@ -77,6 +125,7 @@ void Engine::applyNewWorldOnGlThread(uint32_t seed, bool flatWorld, bool creativ
 }
 
 void Engine::onSurfaceCreated() {
+    std::lock_guard<std::mutex> lock(worldOpMutex_);
     hasLastFrame_ = false;
     fpsAccumSec_ = 0.0f;
     fpsFrames_ = 0;
@@ -150,14 +199,14 @@ void Engine::setCreativeMode(bool creative) {
     }
 }
 
-void Engine::requestNewWorld(uint32_t seed, bool flatWorld, bool creativeMode) {
+void Engine::requestLoadWorld(const WorldLoadRequest& req) {
     std::lock_guard<std::mutex> lock(inputMutex_);
-    pendingWorldSeed_ = (seed == 0u) ? 20260401u : seed;
-    pendingWorldFlat_ = flatWorld;
-    pendingWorldCreative_ = creativeMode;
-    newWorldPending_ = true;
+    pendingLoadReq_ = req;
+    loadWorldPending_ = true;
     pendingBreakCount_ = 0;
     pendingPlaceCount_ = 0;
+    pendingYaw_ = 0.0f;
+    pendingPitch_ = 0.0f;
 }
 
 void Engine::setTimeMode(int mode) {
@@ -168,6 +217,18 @@ int Engine::cycleTimeMode() {
     const int next = (timeMode_.load() + 1) % 4;
     timeMode_.store(next);
     return next;
+}
+
+int Engine::saveWorldNow() {
+    std::lock_guard<std::mutex> lock(worldOpMutex_);
+    if (!world_) return 0;
+    snapshotPlayerStateLocked();
+    return world_->saveAllModifiedChunks();
+}
+
+std::array<float, 7> Engine::getPlayerState() const {
+    std::lock_guard<std::mutex> lock(statsMutex_);
+    return cachedPlayerState_;
 }
 
 bool Engine::toggleFlyMode() {
@@ -259,6 +320,8 @@ bool Engine::handleBlockPlace(const RaycastHit& hit, uint8_t blockId) {
 }
 
 void Engine::onDrawFrame() {
+    std::lock_guard<std::mutex> worldLock(worldOpMutex_);
+
     const auto now = std::chrono::steady_clock::now();
     float dt = 0.016f;
     if (hasLastFrame_) {
@@ -271,10 +334,8 @@ void Engine::onDrawFrame() {
 
     int breakReqs = 0;
     int placeReqs = 0;
-    bool doNewWorld = false;
-    uint32_t nwSeed = 0u;
-    bool nwFlat = false;
-    bool nwCreative = true;
+    bool doLoadWorld = false;
+    WorldLoadRequest loadReq{};
 
     if (!paused_) {
         float fwd = 0.0f, str = 0.0f, vert = 0.0f;
@@ -300,26 +361,23 @@ void Engine::onDrawFrame() {
             placeReqs = pendingPlaceCount_;
             pendingBreakCount_ = 0;
             pendingPlaceCount_ = 0;
-            if (newWorldPending_) {
-                doNewWorld = true;
-                nwSeed = pendingWorldSeed_;
-                nwFlat = pendingWorldFlat_;
-                nwCreative = pendingWorldCreative_;
-                newWorldPending_ = false;
+            if (loadWorldPending_) {
+                doLoadWorld = true;
+                loadReq = pendingLoadReq_;
+                loadWorldPending_ = false;
             }
         }
 
         if (rdChanged) {
             applyRenderDistanceLocked(newRd);
         }
-        if (doNewWorld) {
-            applyNewWorldOnGlThread(nwSeed, nwFlat, nwCreative);
+        if (doLoadWorld) {
+            applyLoadWorldOnGlThread(loadReq);
         } else if (doReset) {
             resetPlayerToSpawn();
         }
 
         if (menuOrbit_.load()) {
-            // Kamera berpusing perlahan melihat landskap & pondok semasa di Menu Utama
             orbitAngle_ += dt * 0.14f;
             const float centerX = 2.5f;
             const float centerZ = 2.5f;
@@ -342,6 +400,7 @@ void Engine::onDrawFrame() {
             }
             player_.update(*world_, camera_.yaw(), fwd, str, vert, dt);
             camera_.setEyePosition(player_.eyeX(), player_.eyeY(), player_.eyeZ());
+            snapshotPlayerStateLocked();
         }
     }
 

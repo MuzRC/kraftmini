@@ -21,7 +21,23 @@ object NativeBridge {
 
     external fun nativeSetMenuOrbitMode(orbitActive: Boolean)
     external fun nativeSetCreativeMode(creative: Boolean)
-    external fun nativeRequestNewWorld(seed: Int, flatWorld: Boolean, creativeMode: Boolean)
+    external fun nativeLoadWorld(
+        seed: Int,
+        flatWorld: Boolean,
+        creativeMode: Boolean,
+        chunksDir: String,
+        hasSavedPose: Boolean,
+        px: Float,
+        py: Float,
+        pz: Float,
+        yaw: Float,
+        pitch: Float,
+        isFlying: Boolean,
+        timeMode: Int,
+        timeOfDay: Float
+    )
+    external fun nativeSaveWorldNow(): Int
+    external fun nativeGetPlayerState(): FloatArray
     external fun nativeSetTimeMode(mode: Int)
 
     external fun nativeToggleFlyMode(): Boolean

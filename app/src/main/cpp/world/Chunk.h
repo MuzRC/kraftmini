@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 
 namespace km {
@@ -36,6 +37,7 @@ public:
     }
 
     void setBlock(int lx, int ly, int lz, uint8_t blockId);
+    bool loadRawBlocks(const uint8_t* data, size_t len);
 
     // Cahaya 2-saluran mampat 1 bait: tinggi (4-bit) = skyLight 0..15, rendah (4-bit) = blockLight 0..15
     inline uint8_t getSkyLight(int lx, int ly, int lz) const {
@@ -90,6 +92,10 @@ public:
     void markLightDirty() { lightDirty_ = true; }
     void clearLightDirty() { lightDirty_ = false; }
 
+    bool isModified() const { return modified_; }
+    void markModified() { modified_ = true; }
+    void clearModified() { modified_ = false; }
+
     const uint8_t* rawData() const { return blocks_.data(); }
     const uint8_t* rawLightData() const { return lights_.data(); }
 
@@ -103,6 +109,7 @@ private:
     int maxNonAirY_ = 0;
     bool dirty_ = true;
     bool lightDirty_ = true;
+    bool modified_ = false;
     std::array<uint8_t, kChunkVolume> blocks_;
     std::array<uint8_t, kChunkVolume> lights_;
 };
