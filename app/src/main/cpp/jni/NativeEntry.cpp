@@ -239,6 +239,38 @@ Java_com_muz_kraftmini_NativeBridge_nativeCycleTimeMode(JNIEnv*, jobject) {
     return eng ? static_cast<jint>(eng->cycleTimeMode()) : 0;
 }
 
+JNIEXPORT void JNICALL
+Java_com_muz_kraftmini_NativeBridge_nativeSetPeacefulMode(JNIEnv*, jobject, jboolean peaceful) {
+    if (auto eng = getEngine()) {
+        eng->setPeacefulMode(peaceful == JNI_TRUE);
+    }
+}
+
+JNIEXPORT jintArray JNICALL
+Java_com_muz_kraftmini_NativeBridge_nativeDrainSoundEvents(JNIEnv* env, jobject) {
+    auto eng = getEngine();
+    if (!eng) return nullptr;
+    const std::vector<int> evs = eng->drainSoundEvents();
+    if (evs.empty()) return nullptr;
+
+    jintArray arr = env->NewIntArray(static_cast<jsize>(evs.size()));
+    if (!arr) return nullptr;
+    env->SetIntArrayRegion(arr, 0, static_cast<jsize>(evs.size()), reinterpret_cast<const jint*>(evs.data()));
+    return arr;
+}
+
+JNIEXPORT jintArray JNICALL
+Java_com_muz_kraftmini_NativeBridge_nativeGetVitals(JNIEnv* env, jobject) {
+    std::array<int, 4> vit{20, 20, 0, 0};
+    if (auto eng = getEngine()) {
+        vit = eng->getVitals();
+    }
+    jintArray arr = env->NewIntArray(4);
+    if (!arr) return nullptr;
+    env->SetIntArrayRegion(arr, 0, 4, reinterpret_cast<const jint*>(vit.data()));
+    return arr;
+}
+
 JNIEXPORT jintArray JNICALL
 Java_com_muz_kraftmini_NativeBridge_nativeDrainBlockEvents(JNIEnv* env, jobject) {
     auto eng = getEngine();

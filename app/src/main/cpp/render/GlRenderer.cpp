@@ -159,9 +159,10 @@ bool GlRenderer::init() {
     const char* versionStr = reinterpret_cast<const char*>(glGetString(GL_VERSION));
     gpuInfo_ = std::string("GPU: ") + (rendererStr ? rendererStr : "Unknown") +
                " | " + (versionStr ? versionStr : "GLES2");
-    KM_LOGI("OpenGL ES 2.0 initialized (Phase 6 Lighting + Day/Night): %s", gpuInfo_.c_str());
+    KM_LOGI("OpenGL ES 2.0 initialized (Phase 9 Mobs + TNT + Audio): %s", gpuInfo_.c_str());
 
     sky_.init();
+    mobRenderer_.init();
 
     program_ = linkProgram(kVertexShaderSrc, kFragmentShaderSrc);
     if (program_ == 0) {
@@ -572,7 +573,9 @@ void GlRenderer::render(
     float camX, float camY, float camZ,
     float timeOfDay,
     float elapsedSec,
-    const TargetSelection& selection
+    const TargetSelection& selection,
+    const std::vector<MobEntity>& mobs,
+    const std::vector<PrimedTnt>& tnts
 ) {
     const SkyEnvironment env = SkyRenderer::evaluateEnvironment(timeOfDay, elapsedSec);
 
@@ -670,15 +673,24 @@ void GlRenderer::render(
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
     glBindTexture(GL_TEXTURE_2D, 0);
 
-    // Pas 3: Obor 3D berkelip
+    // Pas 3: Hidupan 3D berkotak (Mob) & TNT berfius (1 draw call tunggal)
+    mobRenderer_.render(
+        viewProj, camX, camY, camZ,
+        env.skyR, env.skyG, env.skyB,
+        fogNear_, fogFar_,
+        mobs, tnts
+    );
+
+    // Pas 4: Obor 3D berkelip
     drawTorches(viewProj, elapsedSec);
 
-    // Pas 4: Kotak garisan luar blok sasaran
+    // Pas 5: Kotak garisan luar blok sasaran
     drawSelectionBox(viewProj, selection, env.skyBrightness);
 }
 
 void GlRenderer::shutdown() {
     sky_.shutdown();
+    mobRenderer_.shutdown();
     clearChunkMeshes();
     if (sharedIbo_ != 0) {
         glDeleteBuffers(1, &sharedIbo_);

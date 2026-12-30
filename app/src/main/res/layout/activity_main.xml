@@ -19,6 +19,16 @@
         android:layout_height="match_parent"
         android:visibility="gone">
 
+        <!-- Kilatan merah halus apabila terkena serangan / jatuh dalam Survival -->
+        <View
+            android:id="@+id/damageFlashOverlay"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="#55D32F2F"
+            android:clickable="false"
+            android:focusable="false"
+            android:visibility="gone" />
+
         <!-- Tanda sasar tengah (+) -->
         <TextView
             android:id="@+id/tvCrosshair"
@@ -276,6 +286,13 @@
             android:layout_marginBottom="8dp"
             android:gravity="center_horizontal"
             android:orientation="vertical">
+
+            <com.muz.kraftmini.ui.VitalsBarView
+                android:id="@+id/vitalsBarView"
+                android:layout_width="256dp"
+                android:layout_height="15dp"
+                android:layout_marginBottom="3dp"
+                android:visibility="gone" />
 
             <TextView
                 android:id="@+id/tvSelectedBlockName"
@@ -869,15 +886,38 @@
                 android:textSize="13sp" />
 
             <Button
+                android:id="@+id/btnSetPeaceful"
+                android:layout_width="match_parent"
+                android:layout_height="38dp"
+                android:layout_marginBottom="6dp"
+                android:background="@drawable/bg_hud_button_secondary"
+                android:text="Mod Aman (Tiada Zombi): Hidup"
+                android:textAllCaps="false"
+                android:textColor="#FFA5D6A7"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btnSetSound"
+                android:layout_width="match_parent"
+                android:layout_height="38dp"
+                android:layout_marginBottom="6dp"
+                android:background="@drawable/bg_hud_button_secondary"
+                android:text="Bunyi Kesan (SFX): Hidup"
+                android:textAllCaps="false"
+                android:textColor="#FF80DEEA"
+                android:textSize="12sp" />
+
+            <Button
                 android:id="@+id/btnSetDebugHud"
                 android:layout_width="match_parent"
-                android:layout_height="40dp"
-                android:layout_marginBottom="12dp"
+                android:layout_height="38dp"
+                android:layout_marginBottom="10dp"
                 android:background="@drawable/bg_hud_button_secondary"
                 android:text="Paparan Info FPS: Hidup"
                 android:textAllCaps="false"
                 android:textColor="#FFFFFFFF"
-                android:textSize="13sp" />
+                android:textSize="12sp" />
 
             <Button
                 android:id="@+id/btnSettingsClose"

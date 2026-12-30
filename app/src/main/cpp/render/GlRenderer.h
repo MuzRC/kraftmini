@@ -1,5 +1,6 @@
 #pragma once
 
+#include "render/MobRenderer.h"
 #include "render/SkyRenderer.h"
 #include "world/ChunkMesher.h"
 
@@ -47,7 +48,9 @@ public:
         float camX, float camY, float camZ,
         float timeOfDay,
         float elapsedSec,
-        const TargetSelection& selection
+        const TargetSelection& selection,
+        const std::vector<MobEntity>& mobs,
+        const std::vector<PrimedTnt>& tnts
     );
     void shutdown();
 
@@ -84,6 +87,7 @@ private:
     static bool isChunkVisible(const FrustumPlane planes[6], int cx, int cz, int maxY);
 
     SkyRenderer sky_;
+    MobRenderer mobRenderer_;
 
     // Shader terrain bertekstur & bercahaya (12-bait ChunkVertex)
     GLuint program_ = 0;

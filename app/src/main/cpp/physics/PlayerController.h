@@ -4,6 +4,13 @@
 
 namespace km {
 
+struct PlayerMotionEvents {
+    bool jumped = false;
+    bool stepped = false;
+    float landedFallDistance = 0.0f;
+    float movedHorizontalDist = 0.0f;
+};
+
 class PlayerController {
 public:
     static constexpr float kHalfWidth = 0.30f;
@@ -19,7 +26,7 @@ public:
     bool isOnGround() const { return onGround_; }
     bool isInWater() const { return inWater_; }
 
-    void update(
+    PlayerMotionEvents update(
         const World& world,
         float yawRad,
         float forward,
@@ -54,6 +61,8 @@ private:
     bool flying_ = false;
     bool onGround_ = false;
     bool inWater_ = false;
+    float fallPeakY_ = 33.0f;
+    float stepAccum_ = 0.0f;
 };
 
 } // namespace km

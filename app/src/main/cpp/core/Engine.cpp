@@ -21,7 +21,7 @@ Engine::Engine()
     world_->primeSpawnArea(0, 0);
     resetPlayerToSpawn();
     snapshotPlayerStateLocked();
-    KM_LOGI("KraftMini Engine created (Phase 8 Save & Load System)");
+    KM_LOGI("KraftMini Engine created (Phase 9 Mobs + Audio + Survival Vitals)");
 }
 
 Engine::~Engine() {
@@ -37,6 +37,9 @@ void Engine::resetPlayerToSpawn() {
     desiredFlying_.store(allowFly);
     player_.setFlying(allowFly);
     player_.resetToSpawn(*world_);
+    playerHp_ = 20;
+    playerHunger_ = 20;
+    damageFlashSec_ = 0.0f;
     camera_.setPosition(player_.eyeX(), player_.eyeY(), player_.eyeZ(), 0.0f, -0.10f);
 }
 
@@ -78,7 +81,12 @@ void Engine::applyLoadWorldOnGlThread(const WorldLoadRequest& req) {
     if (renderer_) {
         renderer_->clearChunkMeshes();
     }
+    mobManager_.clear();
+    mobManager_.setPeacefulMode(peacefulMode_.load());
     world_.reset();
+    playerHp_ = 20;
+    playerHunger_ = 20;
+    damageFlashSec_ = 0.0f;
 
     creativeMode_.store(req.creativeMode);
     const bool allowFly = req.creativeMode && req.isFlying;
@@ -111,6 +119,7 @@ void Engine::applyLoadWorldOnGlThread(const WorldLoadRequest& req) {
     {
         std::lock_guard<std::mutex> lock(eventMutex_);
         pendingBlockEvents_.clear();
+        pendingSoundEvents_.clear();
     }
 
     world_->markAllChunksDirty();
@@ -219,6 +228,10 @@ int Engine::cycleTimeMode() {
     return next;
 }
 
+void Engine::setPeacefulMode(bool peaceful) {
+    peacefulMode_.store(peaceful);
+}
+
 int Engine::saveWorldNow() {
     std::lock_guard<std::mutex> lock(worldOpMutex_);
     if (!world_) return 0;
@@ -274,6 +287,14 @@ void Engine::pushBlockEvent(int code) {
     }
 }
 
+void Engine::pushSoundEvent(int soundId) {
+    if (soundId <= SFX_NONE) return;
+    std::lock_guard<std::mutex> lock(eventMutex_);
+    if (pendingSoundEvents_.size() < 24) {
+        pendingSoundEvents_.push_back(soundId);
+    }
+}
+
 std::vector<int> Engine::drainBlockEvents() {
     std::vector<int> out;
     std::lock_guard<std::mutex> lock(eventMutex_);
@@ -281,13 +302,44 @@ std::vector<int> Engine::drainBlockEvents() {
     return out;
 }
 
+std::vector<int> Engine::drainSoundEvents() {
+    std::vector<int> out;
+    std::lock_guard<std::mutex> lock(eventMutex_);
+    out.swap(pendingSoundEvents_);
+    return out;
+}
+
+std::array<int, 4> Engine::getVitals() const {
+    std::lock_guard<std::mutex> lock(statsMutex_);
+    return cachedVitals_;
+}
+
+void Engine::applyPlayerDamageLocked(int amount) {
+    if (creativeMode_.load() || amount <= 0) return;
+    playerHp_ = std::max(0, playerHp_ - amount);
+    damageFlashSec_ = 0.28f;
+    pushSoundEvent(SFX_PLAYER_HURT);
+    if (playerHp_ <= 0) {
+        // Auto-respawn segera ke titik mula (dunia & isi beg kekal selamat)
+        resetPlayerToSpawn();
+    }
+}
+
 bool Engine::handleBlockBreak(const RaycastHit& hit) {
     if (!hit.hit) return false;
     if (hit.by <= 0 || hit.blockId == BLK_BEDROCK) {
         return false;
     }
+    // Nyalakan fius TNT apabila blok TNT dipukul/dipecahkan!
+    if (hit.blockId == BLK_TNT) {
+        world_->setBlockWorld(hit.bx, hit.by, hit.bz, BLK_AIR);
+        mobManager_.igniteTnt(hit.bx, hit.by, hit.bz);
+        pushSoundEvent(SFX_FUSE);
+        return true;
+    }
     const uint8_t dropId = BlockRegistry::survivalDrop(hit.blockId);
     world_->setBlockWorld(hit.bx, hit.by, hit.bz, BLK_AIR);
+    pushSoundEvent(SFX_BREAK);
     if (dropId > BLK_AIR && dropId < BLK_COUNT) {
         pushBlockEvent(static_cast<int>(dropId));
     }
@@ -315,6 +367,7 @@ bool Engine::handleBlockPlace(const RaycastHit& hit, uint8_t blockId) {
     }
 
     world_->setBlockWorld(tx, ty, tz, blockId);
+    pushSoundEvent(SFX_PLACE);
     pushBlockEvent(-static_cast<int>(blockId));
     return true;
 }
@@ -398,9 +451,42 @@ void Engine::onDrawFrame() {
             if (player_.isFlying() != wantFly) {
                 player_.setFlying(wantFly);
             }
-            player_.update(*world_, camera_.yaw(), fwd, str, vert, dt);
+            const PlayerMotionEvents mev = player_.update(*world_, camera_.yaw(), fwd, str, vert, dt);
             camera_.setEyePosition(player_.eyeX(), player_.eyeY(), player_.eyeZ());
             snapshotPlayerStateLocked();
+
+            if (mev.jumped) pushSoundEvent(SFX_JUMP);
+            if (mev.stepped) pushSoundEvent(SFX_STEP);
+
+            // Kerosakan jatuh & penggunaan tenaga lapar dalam mod Survival
+            if (!creativeMode_.load()) {
+                if (mev.landedFallDistance > 4.2f) {
+                    const int fallDmg = static_cast<int>(mev.landedFallDistance - 3.5f);
+                    applyPlayerDamageLocked(fallDmg);
+                }
+                if (peacefulMode_.load()) {
+                    playerHunger_ = 20;
+                } else {
+                    hungerDistanceAccum_ += mev.movedHorizontalDist;
+                    if (hungerDistanceAccum_ >= 38.0f) {
+                        hungerDistanceAccum_ = 0.0f;
+                        if (playerHunger_ > 2) playerHunger_--;
+                    }
+                }
+                // Pemulihan nyawa semula jadi bila cukup makan atau dalam Mod Aman
+                if (playerHp_ < 20 && (peacefulMode_.load() || playerHunger_ >= 16)) {
+                    regenTimerSec_ += dt;
+                    if (regenTimerSec_ >= 3.0f) {
+                        regenTimerSec_ = 0.0f;
+                        playerHp_ = std::min(20, playerHp_ + 1);
+                    }
+                } else {
+                    regenTimerSec_ = 0.0f;
+                }
+            } else {
+                playerHp_ = 20;
+                playerHunger_ = 20;
+            }
         }
     }
 
@@ -417,7 +503,23 @@ void Engine::onDrawFrame() {
 
         bool worldEdited = false;
         if (breakReqs > 0) {
-            if (handleBlockBreak(hit)) {
+            MobUpdateCallbacks hitCb{};
+            hitCb.onSound = [this](int sid) { pushSoundEvent(sid); };
+            hitCb.onMobRewardBlock = [this](int bid) { pushBlockEvent(bid); };
+            hitCb.onRestoreHunger = [this](int amt) {
+                playerHunger_ = std::min(20, playerHunger_ + amt);
+                if (playerHp_ < 20) playerHp_ = std::min(20, playerHp_ + 2);
+            };
+
+            const float mobMaxDist = hit.hit ? std::min(3.8f, hit.distance) : 3.8f;
+            const bool hitMob = mobManager_.tryHitMob(
+                camera_.x(), camera_.y(), camera_.z(),
+                lookX, lookY, lookZ,
+                mobMaxDist,
+                creativeMode_.load(),
+                hitCb
+            );
+            if (!hitMob && handleBlockBreak(hit)) {
                 worldEdited = true;
                 hit = Raycast::cast(
                     *world_,
@@ -489,11 +591,66 @@ void Engine::onDrawFrame() {
         }
     }
 
+    if (!paused_) {
+        if (damageFlashSec_ > 0.0f) {
+            damageFlashSec_ = std::max(0.0f, damageFlashSec_ - dt);
+        }
+        const bool wantPeaceful = peacefulMode_.load();
+        if (mobManager_.isPeacefulMode() != wantPeaceful) {
+            mobManager_.setPeacefulMode(wantPeaceful);
+        }
+
+        const float sunHeight = std::sin(timeOfDay_ * 6.2831853f);
+        bool exploded = false;
+        MobUpdateCallbacks mobCb{};
+        mobCb.onSound = [this](int sid) {
+            if (!menuOrbit_.load()) pushSoundEvent(sid);
+        };
+        mobCb.onDamagePlayer = [this](int dmg) {
+            if (!menuOrbit_.load()) applyPlayerDamageLocked(dmg);
+        };
+        mobCb.onWorldExploded = [&exploded]() { exploded = true; };
+
+        mobManager_.update(
+            *world_,
+            player_.x(), player_.y(), player_.z(),
+            creativeMode_.load(),
+            sunHeight,
+            dt,
+            mobCb
+        );
+
+        if (exploded) {
+            world_->rebuildImmediateBudget(
+                player_.x(),
+                player_.z(),
+                9,
+                [this](const ChunkMeshData& mesh) {
+                    renderer_->uploadChunkMesh(mesh);
+                }
+            );
+        }
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(statsMutex_);
+        cachedVitals_[0] = playerHp_;
+        cachedVitals_[1] = playerHunger_;
+        cachedVitals_[2] = mobManager_.activeMobCount();
+        cachedVitals_[3] = (damageFlashSec_ > 0.0f) ? 1 : 0;
+    }
+
     float vp[16];
     float rotVp[16];
     camera_.buildViewProjMatrix(vp);
     camera_.buildRotationOnlyViewProjMatrix(rotVp);
-    renderer_->render(vp, rotVp, camera_.x(), camera_.y(), camera_.z(), timeOfDay_, elapsedSec_, sel);
+    renderer_->render(
+        vp, rotVp,
+        camera_.x(), camera_.y(), camera_.z(),
+        timeOfDay_, elapsedSec_, sel,
+        mobManager_.mobs(),
+        mobManager_.primedTnts()
+    );
 
     fpsAccumSec_ += dt;
     fpsFrames_++;
@@ -522,13 +679,14 @@ void Engine::onDrawFrame() {
         char statsBuf[160];
         std::snprintf(
             statsBuf, sizeof(statsBuf),
-            "Chunk: %d (%d) | %02d:%02d | RAM: %.1f MB | Sasar: %s",
+            "Chunk: %d (%d) | Mob: %d | %02d:%02d | Sasar: %s",
             world_->activeChunkCount(),
             rs.drawnChunks,
+            mobManager_.activeMobCount(),
             hh, mm,
-            ramMb,
             targetName
         );
+        (void)ramMb;
 
         std::lock_guard<std::mutex> lock(statsMutex_);
         posText_ = posBuf;

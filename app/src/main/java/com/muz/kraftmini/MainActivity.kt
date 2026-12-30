@@ -29,11 +29,13 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import com.muz.kraftmini.audio.SoundSynthesizer
 import com.muz.kraftmini.gameplay.BlockCatalog
 import com.muz.kraftmini.gameplay.InventoryManager
 import com.muz.kraftmini.storage.WorldMetadata
 import com.muz.kraftmini.storage.WorldStorageManager
 import com.muz.kraftmini.ui.InventoryDialog
+import com.muz.kraftmini.ui.VitalsBarView
 import com.muz.kraftmini.updater.ApkInstaller
 import com.muz.kraftmini.updater.ReleaseInfo
 import com.muz.kraftmini.updater.UpdateBus
@@ -54,6 +56,8 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var surfaceView: VoxelSurfaceView
     private lateinit var gameHudLayer: FrameLayout
+    private lateinit var damageFlashOverlay: View
+    private lateinit var vitalsBarView: VitalsBarView
     private lateinit var debugStatsPanel: LinearLayout
     private lateinit var tvTitleVersion: TextView
     private lateinit var tvFps: TextView
@@ -95,6 +99,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnSetRenderDist: Button
     private lateinit var btnSetSensitivity: Button
     private lateinit var btnSetTimeMode: Button
+    private lateinit var btnSetPeaceful: Button
+    private lateinit var btnSetSound: Button
     private lateinit var btnSetDebugHud: Button
 
     // Kad Kemas Kini Manual
@@ -105,6 +111,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnUpdateCancel: Button
 
     private lateinit var worldStorage: WorldStorageManager
+    private lateinit var soundSfx: SoundSynthesizer
     private lateinit var inventory: InventoryManager
     private var tileBitmaps: Map<Int, Bitmap> = emptyMap()
     private val hotbarSlots = mutableListOf<HotbarSlotHolder>()
@@ -123,6 +130,8 @@ class MainActivity : AppCompatActivity() {
     private var currentSensLevel = 1
     private var currentTimeMode = 0
     private var showDebugHud = true
+    private var peacefulMode = true
+    private var soundEnabled = true
 
     // Status kawalan sentuh
     private var holdForward = false
@@ -169,6 +178,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         worldStorage = WorldStorageManager(this)
+        soundSfx = SoundSynthesizer(this)
         inventory = InventoryManager(this)
         tileBitmaps = AssetTextureLoader.loadAtlasTiles(this, BlockCatalog.allTileIndices(), 64)
 
@@ -187,6 +197,8 @@ class MainActivity : AppCompatActivity() {
         applySensitivity(currentSensLevel, savePref = false)
         applyTimeModeUi(currentTimeMode)
         applyDebugHudVisibility(showDebugHud, savePref = false)
+        applyPeacefulMode(peacefulMode, savePref = false)
+        applySoundEnabled(soundEnabled, savePref = false)
         refreshNewWorldCardUi()
 
         // Muat dunia terakhir sebagai latar belakang orbit Menu Utama
@@ -200,6 +212,8 @@ class MainActivity : AppCompatActivity() {
         currentRenderDist = prefs.getInt(KEY_RD, 4).coerceIn(3, 6)
         currentSensLevel = prefs.getInt(KEY_SENS, 1).coerceIn(0, 2)
         showDebugHud = prefs.getBoolean(KEY_DEBUG_HUD, true)
+        peacefulMode = prefs.getBoolean(KEY_PEACEFUL, true)
+        soundEnabled = prefs.getBoolean(KEY_SOUND, true)
     }
 
     private fun saveAppPreferences() {
@@ -207,12 +221,16 @@ class MainActivity : AppCompatActivity() {
             .putInt(KEY_RD, currentRenderDist)
             .putInt(KEY_SENS, currentSensLevel)
             .putBoolean(KEY_DEBUG_HUD, showDebugHud)
+            .putBoolean(KEY_PEACEFUL, peacefulMode)
+            .putBoolean(KEY_SOUND, soundEnabled)
             .apply()
     }
 
     private fun bindViews() {
         surfaceView = findViewById(R.id.voxelSurfaceView)
         gameHudLayer = findViewById(R.id.gameHudLayer)
+        damageFlashOverlay = findViewById(R.id.damageFlashOverlay)
+        vitalsBarView = findViewById(R.id.vitalsBarView)
         debugStatsPanel = findViewById(R.id.debugStatsPanel)
         tvTitleVersion = findViewById(R.id.tvTitleVersion)
         tvFps = findViewById(R.id.tvFps)
@@ -251,6 +269,8 @@ class MainActivity : AppCompatActivity() {
         btnSetRenderDist = findViewById(R.id.btnSetRenderDist)
         btnSetSensitivity = findViewById(R.id.btnSetSensitivity)
         btnSetTimeMode = findViewById(R.id.btnSetTimeMode)
+        btnSetPeaceful = findViewById(R.id.btnSetPeaceful)
+        btnSetSound = findViewById(R.id.btnSetSound)
         btnSetDebugHud = findViewById(R.id.btnSetDebugHud)
 
         updateStatusCard = findViewById(R.id.updateStatusCard)
@@ -271,6 +291,23 @@ class MainActivity : AppCompatActivity() {
                 tvFps.text = String.format(Locale.US, "FPS: %.1f | %s", fps, posText)
                 tvWorldStats.text = worldStats
                 tvDeviceInfo.text = "Android ${Build.VERSION.RELEASE} | $gpuInfo"
+            }
+        }
+
+        surfaceView.feedbackListener = object : VoxelSurfaceView.GameFeedbackListener {
+            override fun onSoundEvents(soundIds: IntArray) {
+                for (sid in soundIds) {
+                    soundSfx.play(sid)
+                }
+            }
+
+            override fun onVitalsUpdated(hp: Int, hunger: Int, mobCount: Int, damageFlash: Boolean) {
+                vitalsBarView.setVitals(hp, hunger)
+                damageFlashOverlay.visibility = if (inGame && !inventory.isCreative && damageFlash) {
+                    View.VISIBLE
+                } else {
+                    View.GONE
+                }
             }
         }
 
@@ -418,6 +455,12 @@ class MainActivity : AppCompatActivity() {
             currentTimeMode = (currentTimeMode + 1) % 4
             NativeBridge.nativeSetTimeMode(currentTimeMode)
             applyTimeModeUi(currentTimeMode)
+        }
+        btnSetPeaceful.setOnClickListener {
+            applyPeacefulMode(!peacefulMode, savePref = true)
+        }
+        btnSetSound.setOnClickListener {
+            applySoundEnabled(!soundEnabled, savePref = true)
         }
         btnSetDebugHud.setOnClickListener {
             applyDebugHudVisibility(!showDebugHud, savePref = true)
@@ -664,6 +707,7 @@ class MainActivity : AppCompatActivity() {
         mainHandler.removeCallbacks(periodicAutoSave)
         clearAllMoveInputs()
         inventoryDialog?.dismiss()
+        soundSfx.release()
         surfaceView.inputEnabled = false
         surfaceView.cancelActiveTouch()
         NativeBridge.nativeSetMenuOrbitMode(true)
@@ -698,6 +742,7 @@ class MainActivity : AppCompatActivity() {
         if (!inGame) return
         clearAllMoveInputs()
         inventoryDialog?.dismiss()
+        soundSfx.release()
         surfaceView.inputEnabled = false
         surfaceView.cancelActiveTouch()
         btnPauseSwitchMode.text = if (inventory.isCreative) "Tukar Mod: Creative" else "Tukar Mod: Survival"
@@ -818,6 +863,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun syncGameModeHud() {
         btnFlyToggle.visibility = if (inventory.isCreative) View.VISIBLE else View.GONE
+        vitalsBarView.visibility = if (inventory.isCreative) View.GONE else View.VISIBLE
+        if (inventory.isCreative) {
+            damageFlashOverlay.visibility = View.GONE
+        }
         syncFlyUi(inventory.isCreative && NativeBridge.nativeIsFlying())
     }
 
@@ -853,6 +902,20 @@ class MainActivity : AppCompatActivity() {
         }
         surfaceView.lookSensitivity = sens
         btnSetSensitivity.text = "Sensitiviti Kamera: $label"
+        if (savePref) saveAppPreferences()
+    }
+
+    private fun applyPeacefulMode(peaceful: Boolean, savePref: Boolean) {
+        peacefulMode = peaceful
+        btnSetPeaceful.text = if (peaceful) "Mod Aman (Tiada Zombi): Hidup" else "Mod Aman (Zombi Malam): Mati"
+        NativeBridge.nativeSetPeacefulMode(peaceful)
+        if (savePref) saveAppPreferences()
+    }
+
+    private fun applySoundEnabled(enabled: Boolean, savePref: Boolean) {
+        soundEnabled = enabled
+        soundSfx.enabled = enabled
+        btnSetSound.text = if (enabled) "Bunyi Kesan (SFX): Hidup" else "Bunyi Kesan (SFX): Senyap"
         if (savePref) saveAppPreferences()
     }
 
@@ -1028,6 +1091,7 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         enableImmersiveMode()
         surfaceView.onResume()
+        soundSfx.resumeAll()
         if (inGame) {
             mainHandler.removeCallbacks(periodicAutoSave)
             mainHandler.postDelayed(periodicAutoSave, 60_000L)
@@ -1050,12 +1114,14 @@ class MainActivity : AppCompatActivity() {
         if (inGame && worldLoadedInNative) {
             saveActiveWorld(showToast = false)
         }
+        soundSfx.pauseAll()
         surfaceView.onPause()
         super.onPause()
     }
 
     override fun onDestroy() {
         inventoryDialog?.dismiss()
+        soundSfx.release()
         if (isFinishing) {
             if (inGame && worldLoadedInNative) {
                 saveActiveWorld(showToast = false)
@@ -1153,7 +1219,8 @@ class MainActivity : AppCompatActivity() {
             pendingAutoInstallFile = apkFile
             awaitingInstallPermission = true
             tvUpdateStatus.text = "Benarkan 'Pasang aplikasi tidak diketahui' untuk KraftMini, kemudian kembali."
-            surfaceView.onPause()
+            soundSfx.pauseAll()
+        surfaceView.onPause()
             mainHandler.postDelayed({
                 ApkInstaller.openInstallPermissionSettings(this)
             }, 150L)
@@ -1163,12 +1230,14 @@ class MainActivity : AppCompatActivity() {
         if (inGame && worldLoadedInNative) {
             saveActiveWorld(showToast = false)
         }
+        soundSfx.pauseAll()
         surfaceView.onPause()
         mainHandler.postDelayed({
             val result = ApkInstaller.launchInstaller(this, apkFile)
             if (result != ApkInstaller.LaunchResult.LAUNCHED) {
                 tvUpdateStatus.text = "Gagal buka pemasang APK ($result). Cuba tekan Pasang Sekarang."
                 surfaceView.onResume()
+        soundSfx.resumeAll()
             }
         }, 150L)
     }
@@ -1207,5 +1276,7 @@ class MainActivity : AppCompatActivity() {
         private const val KEY_RD = "render_distance"
         private const val KEY_SENS = "look_sensitivity"
         private const val KEY_DEBUG_HUD = "show_debug_hud"
+        private const val KEY_PEACEFUL = "peaceful_mode"
+        private const val KEY_SOUND = "sound_enabled"
     }
 }

@@ -32,60 +32,64 @@ Lapisan UI   : Kotlin nipis + Android XML View klasik (ringan & jimat RAM)
 - [SELESAI] Fasa 7 / 10 : Menu Utama 3D orbit, Tanah Rata (Superflat), 10 blok
                           baharu (27 jumlah), Hotbar 9 slot, Beg penuh & Crafting
                           14 resipi berasaskan JSON (assets/data/recipes.json).
-- [SEMASA ] Fasa 8 / 10 : SIAP DIJANA (Menunggu push & ujian APK v0.8.x di tablet)
-  Perubahan Utama Fasa 8:
-  1. Storan Binari Chunk Mampatan zlib (storage/ChunkStorage.h/.cpp):
-     - Hanya chunk yang diubah pemain (isModified) disimpan ke
-       filesDir/worlds/<worldId>/chunks/c_<cx>_<cz>.kmc (jimat ruang storan tablet).
-     - Format KMC1 (header 24 bait + data blok 32 KB dimampat Z_BEST_SPEED -> ~1 KB).
-     - Penulisan atomik (.kmc.tmp -> rename) supaya bateri tablet habis mendadak
-       tidak merosakkan fail binaan sedia ada.
-     - Selamat multi-thread (dilindungi ioMutex_ antara worker & render thread).
-  2. Integrasi Muat/Simpan Automatik Dalam Enjin (Chunk, World, PlayerController, Engine):
-     - Worker thread & primeSpawnArea automatik semak fail .kmc dahulu sebelum
-       menjana rupa bumi baru, lalu kira semula cahaya langit/obor setempat.
-     - Chunk jauh yang dipunggah dari RAM akan disimpan automatik dahulu jika diubah.
-     - Engine::saveWorldNow() (berkunci worldOpMutex_) menjamin semua chunk terubah
-       selesai ditulis ke disk sebelum onPause() pulang.
-     - Kedudukan pemain (XYZ, yaw/pitch, status terbang) & masa siang-malam dipulihkan
-       tepat ke tempat terakhir apabila dunia dibuka semula.
-  3. Pengurus Dunia Tersimpan & Senarai Dunia (WorldStorageManager.kt, MainActivity, XML):
-     - Setiap dunia disimpan dengan meta.json atomik termasuk nama, seed, jenis peta,
-       mod Creative/Survival, pose pemain & 27 slot Beg/Hotbar (InventoryManager
-       exportSlots/importSlots).
-     - Menu Utama ditambah butang "MAIN: <Nama Dunia Terakhir>", "SENARAI DUNIA"
-       (papar semua dunia tersimpan + bilangan binaan + padam dengan pengesahan),
-       ruangan taip "Nama Dunia" semasa cipta dunia baharu, & butang "Simpan Dunia
-       Sekarang" dalam Menu Jeda.
-     - Auto-simpan senyap setiap 60 saat, bila balik Menu Utama, bila onPause(),
-       dan sebelum auto-pasang kemas kini APK.
-     - Tetapan peranti (RD, sensitiviti, paparan FPS) disimpan kekal melalui SharedPreferences.
+- [SELESAI] Fasa 8 / 10 : Sistem Simpan & Muat Dunia (zlib KMC1 atomik, simpan
+                          chunk terubah sahaja), Senarai Dunia, auto-simpan 60 saat
+                          & simpanan kekal Beg/Hotbar 27 slot + tetapan peranti.
+- [SEMASA ] Fasa 9 / 10 : SIAP DIJANA (Menunggu push & ujian APK v0.9.x di tablet)
+  Perubahan Utama Fasa 9:
+  1. Hidupan (Mob) 3D Berkotak Gaya Minecraft (gameplay/MobManager.h/.cpp &
+     render/MobRenderer.h/.cpp):
+     - 3 haiwan jinak siang (Lembu, Biri-biri, Ayam; maks 8 ekor) & 1 musuh malam
+       (Zombi mengejar pemain & terbakar bila matahari naik; maks 4 ekor).
+     - Semua mob & TNT berfius digabung dalam 1 dynamic VBO tunggal = 1 draw call
+       sahaja dengan pencahayaan dunia sebenar & kabus ufuk (sangat ringan Mali-400).
+     - Interaksi pukul mob (knockback + kilat merah); Biri-biri beri Kain Putih,
+       Lembu/Ayam pulihkan lapar Survival.
+  2. Letupan TNT Berfius (MobManager + Engine):
+     - Pukul/pecahkan blok TNT menyalakan fius 1.25 saat (kiub berkelip putih-merah
+       + bunyi desis), diikuti letupan kawah berjejari ~2.6 blok, tindak balas
+       berantai jika ada TNT bersebelahan, dan melindungi bedrock y=0.
+  3. Enjin Audio Sintetik Ringan (audio/SoundSynthesizer.kt):
+     - Menjana 12 kesan bunyi WAV PCM 22kHz secara prosedural ke cacheDir/sfx_v1/
+       dan main menerusi SoundPool (langkah, pecah/letak blok, lompat, desis fius,
+       letupan TNT, moo lembu, baa biri-biri, kokok ayam, geram zombi, pukul & sakit).
+     - 0 bait fail audio tambahan dalam APK + suis Bunyi Hidup/Senyap dalam Tetapan.
+  4. Bar Nyawa & Lapar Mod Survival + Mod Aman (ui/VitalsBarView.kt, PlayerController,
+     Engine, MainActivity):
+     - Bar 10 hati piksel & 10 ikon makanan dilukis dengan Bitmap 9x9 tulen (100%
+       selamat daripada fon emoji kosong pada tablet China Android 8).
+     - Kerosakan jatuh tinggi (> 4.2 blok) & serangan Zombi dengan kilatan merah
+       skrin; auto-respawn di titik mula bila nyawa 0 tanpa kehilangan binaan/beg.
+     - Suis Mod Aman (Peaceful) lalai Hidup (haiwan jinak ada, Zombi dimatikan)
+       supaya anak kecil boleh bermain dengan tenang; boleh buka Zombi bila-bila masa.
 
-[FAIL DITAMBAH / DIKEMASKINI DALAM FASA 8]
-(Fail Fasa 1-7 yang tidak berubah seperti updater/, atlas.png, recipes.json,
- BlockRegistry, Lighting, ChunkMesher, WorldGen, SkyRenderer, GlRenderer, Camera,
- Raycast, VoxelSurfaceView, BlockCatalog, InventoryDialog tidak disertakan semula)
+[FAIL DITAMBAH / DIKEMASKINI DALAM FASA 9]
+(Fail Fasa 1-8 yang tidak berubah seperti updater/, storage/, World, WorldGen,
+ Chunk, Lighting, ChunkMesher, SkyRenderer, Camera, Raycast, atlas.png, recipes.json,
+ BlockRegistry, BlockCatalog, InventoryManager, InventoryDialog tidak disertakan semula)
 * DIKEMASKINI: .github/workflows/build-apk.yml
 * DIKEMASKINI: app/src/main/cpp/CMakeLists.txt
-* BARU       : app/src/main/cpp/storage/ChunkStorage.h
-* BARU       : app/src/main/cpp/storage/ChunkStorage.cpp
-* DIKEMASKINI: app/src/main/cpp/world/Chunk.h
-* DIKEMASKINI: app/src/main/cpp/world/Chunk.cpp
-* DIKEMASKINI: app/src/main/cpp/world/World.h
-* DIKEMASKINI: app/src/main/cpp/world/World.cpp
+* BARU       : app/src/main/cpp/gameplay/SoundIds.h
+* BARU       : app/src/main/cpp/gameplay/MobManager.h
+* BARU       : app/src/main/cpp/gameplay/MobManager.cpp
+* BARU       : app/src/main/cpp/render/MobRenderer.h
+* BARU       : app/src/main/cpp/render/MobRenderer.cpp
+* DIKEMASKINI: app/src/main/cpp/render/GlRenderer.h
+* DIKEMASKINI: app/src/main/cpp/render/GlRenderer.cpp
 * DIKEMASKINI: app/src/main/cpp/physics/PlayerController.h
 * DIKEMASKINI: app/src/main/cpp/physics/PlayerController.cpp
 * DIKEMASKINI: app/src/main/cpp/core/Engine.h
 * DIKEMASKINI: app/src/main/cpp/core/Engine.cpp
 * DIKEMASKINI: app/src/main/cpp/jni/NativeEntry.cpp
-* BARU       : app/src/main/java/com/muz/kraftmini/storage/WorldStorageManager.kt
-* DIKEMASKINI: app/src/main/java/com/muz/kraftmini/gameplay/InventoryManager.kt
+* BARU       : app/src/main/java/com/muz/kraftmini/audio/SoundSynthesizer.kt
+* BARU       : app/src/main/java/com/muz/kraftmini/ui/VitalsBarView.kt
 * DIKEMASKINI: app/src/main/java/com/muz/kraftmini/NativeBridge.kt
+* DIKEMASKINI: app/src/main/java/com/muz/kraftmini/VoxelSurfaceView.kt
 * DIKEMASKINI: app/src/main/java/com/muz/kraftmini/MainActivity.kt
 * DIKEMASKINI: app/src/main/res/layout/activity_main.xml
 * DIKEMASKINI: docs/handoff.txt
 
-[STRUKTUR FAIL PENUH KUMULATIF (FASA 1 HINGGA FASA 8)]
+[STRUKTUR FAIL PENUH KUMULATIF (FASA 1 HINGGA FASA 9)]
 .github/workflows/build-apk.yml
 .gitignore
 build.gradle.kts
@@ -115,10 +119,12 @@ app/src/main/java/com/muz/kraftmini/AssetTextureLoader.kt
 app/src/main/java/com/muz/kraftmini/MainActivity.kt
 app/src/main/java/com/muz/kraftmini/NativeBridge.kt
 app/src/main/java/com/muz/kraftmini/VoxelSurfaceView.kt
+app/src/main/java/com/muz/kraftmini/audio/SoundSynthesizer.kt
 app/src/main/java/com/muz/kraftmini/gameplay/BlockCatalog.kt
 app/src/main/java/com/muz/kraftmini/gameplay/InventoryManager.kt
 app/src/main/java/com/muz/kraftmini/storage/WorldStorageManager.kt
 app/src/main/java/com/muz/kraftmini/ui/InventoryDialog.kt
+app/src/main/java/com/muz/kraftmini/ui/VitalsBarView.kt
 app/src/main/java/com/muz/kraftmini/updater/UpdateModels.kt
 app/src/main/java/com/muz/kraftmini/updater/UpdateBus.kt
 app/src/main/java/com/muz/kraftmini/updater/UpdateChecker.kt
@@ -132,6 +138,8 @@ app/src/main/cpp/render/Camera.h
 app/src/main/cpp/render/Camera.cpp
 app/src/main/cpp/render/SkyRenderer.h
 app/src/main/cpp/render/SkyRenderer.cpp
+app/src/main/cpp/render/MobRenderer.h
+app/src/main/cpp/render/MobRenderer.cpp
 app/src/main/cpp/render/GlRenderer.h
 app/src/main/cpp/render/GlRenderer.cpp
 app/src/main/cpp/world/BlockRegistry.h
@@ -148,23 +156,28 @@ app/src/main/cpp/world/World.h
 app/src/main/cpp/world/World.cpp
 app/src/main/cpp/storage/ChunkStorage.h
 app/src/main/cpp/storage/ChunkStorage.cpp
+app/src/main/cpp/gameplay/SoundIds.h
+app/src/main/cpp/gameplay/MobManager.h
+app/src/main/cpp/gameplay/MobManager.cpp
 app/src/main/cpp/physics/Raycast.h
 app/src/main/cpp/physics/Raycast.cpp
 app/src/main/cpp/physics/PlayerController.h
 app/src/main/cpp/physics/PlayerController.cpp
 app/src/main/cpp/jni/NativeEntry.cpp
 
-[SEMAKAN UJIAN FASA 8 DI TABLET ANDROID 8]
-1. Kemas kini terus melalui butang "Kemas Kini" (v0.7.x -> v0.8.x) atau pasang APK.
-2. Cipta dunia baharu bernama "Rumah Saya" (Tanah Rata atau Bukit), bina menara
-   blok emas + obor, kemudian tekan "||" -> "Simpan Dunia Sekarang" atau terus tutup app.
-3. Buka semula app: tekan "MAIN: Rumah Saya" -> kedudukan watak, binaan menara,
-   cahaya obor, jam & isi Hotbar/Beg kekal 100% utuh.
-4. Uji "SENARAI DUNIA" untuk tukar antara beberapa dunia berlainan & uji padam dunia.
+[SEMAKAN UJIAN FASA 9 DI TABLET ANDROID 8]
+1. Kemas kini terus melalui butang "Kemas Kini" (v0.8.x -> v0.9.x) atau pasang APK.
+2. Jalan-jalan waktu siang: Lembu, Biri-biri & Ayam merayau dengan kaki berayun &
+   mengeluarkan bunyi; langkah kaki, lompat, pecah/letak blok turut berbunyi.
+3. Letak blok TNT (dari Beg Creative atau buat di Crafting), tekan PECAH pada TNT:
+   fius berdesis 1.25 saat berkelip lalu meletup membentuk kawah!
+4. Tukar ke Survival & matikan "Mod Aman" dalam Tetapan, tukar masa ke "Malam":
+   Zombi muncul, bar 10 Hati & 10 Makanan muncul di atas Hotbar; tukar ke "Siang"
+   untuk lihat Zombi terbakar matahari.
 
-[PELAN FASA SETERUSNYA (FASA 9 / 10)]
-- Audio kesan bunyi sintetik ringan (langkah kaki, pecah blok, letak blok, lompat,
-  letupan TNT & bunyi haiwan tanpa tambah fail audio besar ke APK).
-- Hidupan (Mob) 3D berkotak gaya Minecraft: haiwan jinak siang (Lembu, Biri-biri,
-  Ayam) & makhluk malam (Zombi) + suis Mod Aman (Peaceful) dalam Tetapan serta
-  bar nyawa/lapar bagi mod Survival.
+[PELAN FASA AKHIR (FASA 10 / 10)]
+- Penalaan & Pengoptimuman Akhir Khas Tablet China Android 8:
+  * Penalaan FPS dinamik / had bingkai jimat bateri & haba (30 / 60 FPS pilihan).
+  * Pilihan Saiz Butang Kawalan (Kecil / Sederhana / Besar) mesra skrin tablet 7"-10".
+  * Pembersihan memori agresif bila onTrimMemory, pengurangan alokasi bingkai (0-GC),
+    dan semakan ketahanan keseluruhan sebelum terbitan stabil v1.0.x!

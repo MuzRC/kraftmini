@@ -10,6 +10,7 @@ add_library(kraftmini SHARED
     core/Engine.cpp
     render/Camera.cpp
     render/SkyRenderer.cpp
+    render/MobRenderer.cpp
     render/GlRenderer.cpp
     world/BlockRegistry.cpp
     world/Chunk.cpp
@@ -18,6 +19,7 @@ add_library(kraftmini SHARED
     world/WorldGen.cpp
     world/World.cpp
     storage/ChunkStorage.cpp
+    gameplay/MobManager.cpp
     physics/Raycast.cpp
     physics/PlayerController.cpp
 )

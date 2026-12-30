@@ -49,6 +49,8 @@ void PlayerController::resetToSpawn(const World& world) {
     velZ_ = 0.0f;
     onGround_ = false;
     inWater_ = false;
+    fallPeakY_ = posY_;
+    stepAccum_ = 0.0f;
 }
 
 void PlayerController::setPosition(float x, float y, float z) {
@@ -60,6 +62,8 @@ void PlayerController::setPosition(float x, float y, float z) {
     velZ_ = 0.0f;
     onGround_ = false;
     inWater_ = false;
+    fallPeakY_ = posY_;
+    stepAccum_ = 0.0f;
 }
 
 void PlayerController::setFlying(bool flying) {
@@ -67,6 +71,7 @@ void PlayerController::setFlying(bool flying) {
     if (flying_) {
         velY_ = 0.0f;
         onGround_ = false;
+        fallPeakY_ = posY_;
     }
 }
 
@@ -92,7 +97,7 @@ bool PlayerController::intersectsBlock(int bx, int by, int bz) const {
            (minZ < static_cast<float>(bz + 1) - kEps);
 }
 
-void PlayerController::update(
+PlayerMotionEvents PlayerController::update(
     const World& world,
     float yawRad,
     float forward,
@@ -100,7 +105,12 @@ void PlayerController::update(
     float vertical,
     float dt
 ) {
-    if (dt <= 0.0f) return;
+    PlayerMotionEvents ev{};
+    if (dt <= 0.0f) return ev;
+
+    const float startX = posX_;
+    const float startZ = posZ_;
+    const bool wasOnGround = onGround_;
 
     // Arah mendatar atas satah XZ
     const float fwdX = std::sin(yawRad);
@@ -135,14 +145,15 @@ void PlayerController::update(
         bool hitFloor = false;
         resolveAxisY(world, velY_ * dt, hitFloor);
         onGround_ = false;
+        fallPeakY_ = posY_;
         posY_ = std::clamp(posY_, 1.5f, static_cast<float>(kChunkSizeY - 3));
-        return;
+        return ev;
     }
 
     // Elak jatuh ke ruang kosong jika chunk di bawah kaki belum selesai dijana oleh worker
     if (!isChunkReadyAt(world, posX_, posZ_)) {
         velY_ = 0.0f;
-        return;
+        return ev;
     }
 
     const float horizSpeed = inWater_ ? kSwimSpeed : kWalkSpeed;
@@ -162,6 +173,7 @@ void PlayerController::update(
         if (onGround_ && vertical > 0.1f) {
             velY_ = kJumpVel;
             onGround_ = false;
+            ev.jumped = true;
         }
         velY_ -= kGravity * dt;
         if (velY_ < -kMaxFallSpeed) {
@@ -198,6 +210,31 @@ void PlayerController::update(
         velY_ = 0.0f;
         onGround_ = true;
     }
+
+    const float movedX = posX_ - startX;
+    const float movedZ = posZ_ - startZ;
+    ev.movedHorizontalDist = std::sqrt(movedX * movedX + movedZ * movedZ);
+
+    if (inWater_) {
+        fallPeakY_ = posY_;
+    } else if (!onGround_) {
+        if (posY_ > fallPeakY_) fallPeakY_ = posY_;
+    } else {
+        if (!wasOnGround) {
+            const float drop = fallPeakY_ - posY_;
+            if (drop > 0.5f) {
+                ev.landedFallDistance = drop;
+            }
+        }
+        fallPeakY_ = posY_;
+        stepAccum_ += ev.movedHorizontalDist;
+        if (stepAccum_ >= 1.65f) {
+            stepAccum_ = 0.0f;
+            ev.stepped = true;
+        }
+    }
+
+    return ev;
 }
 
 bool PlayerController::resolveAxisX(const World& world, float dx) {

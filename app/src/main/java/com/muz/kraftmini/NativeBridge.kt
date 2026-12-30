@@ -46,7 +46,10 @@ object NativeBridge {
     external fun nativeBreakTargetBlock()
     external fun nativePlaceTargetBlock()
     external fun nativeCycleTimeMode(): Int
+    external fun nativeSetPeacefulMode(peaceful: Boolean)
     external fun nativeDrainBlockEvents(): IntArray?
+    external fun nativeDrainSoundEvents(): IntArray?
+    external fun nativeGetVitals(): IntArray
 
     external fun nativeGetGpuInfo(): String
     external fun nativeGetFps(): Float

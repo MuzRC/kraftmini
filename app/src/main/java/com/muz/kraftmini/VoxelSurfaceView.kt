@@ -24,9 +24,15 @@ class VoxelSurfaceView @JvmOverloads constructor(
         fun onBlockEvents(events: IntArray)
     }
 
+    interface GameFeedbackListener {
+        fun onSoundEvents(soundIds: IntArray)
+        fun onVitalsUpdated(hp: Int, hunger: Int, mobCount: Int, damageFlash: Boolean)
+    }
+
     private val renderer: VoxelRenderer
     var statsListener: StatsListener? = null
     var blockEventListener: BlockEventListener? = null
+    var feedbackListener: GameFeedbackListener? = null
     var inputEnabled: Boolean = false
     var lookSensitivity: Float = 0.0042f
 
@@ -64,6 +70,12 @@ class VoxelSurfaceView @JvmOverloads constructor(
             },
             onBlockEvents = { evs ->
                 post { blockEventListener?.onBlockEvents(evs) }
+            },
+            onSoundEvents = { sfx ->
+                post { feedbackListener?.onSoundEvents(sfx) }
+            },
+            onVitals = { hp, hunger, mobs, flash ->
+                post { feedbackListener?.onVitalsUpdated(hp, hunger, mobs, flash) }
             }
         )
         setRenderer(renderer)
@@ -154,9 +166,12 @@ class VoxelSurfaceView @JvmOverloads constructor(
     private class VoxelRenderer(
         private val appContext: Context,
         private val onStats: (Float, String, String, String) -> Unit,
-        private val onBlockEvents: (IntArray) -> Unit
+        private val onBlockEvents: (IntArray) -> Unit,
+        private val onSoundEvents: (IntArray) -> Unit,
+        private val onVitals: (Int, Int, Int, Boolean) -> Unit
     ) : Renderer {
         private var lastStatsTimeMs: Long = 0L
+        private var lastVitalsTimeMs: Long = 0L
         private var cachedGpuInfo: String = "Mengesan GPU..."
 
         override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
@@ -186,7 +201,20 @@ class VoxelSurfaceView @JvmOverloads constructor(
                 onBlockEvents(evs)
             }
 
+            val sfx = NativeBridge.nativeDrainSoundEvents()
+            if (sfx != null && sfx.isNotEmpty()) {
+                onSoundEvents(sfx)
+            }
+
             val now = SystemClock.uptimeMillis()
+            if (now - lastVitalsTimeMs >= 140L) {
+                lastVitalsTimeMs = now
+                val vit = NativeBridge.nativeGetVitals()
+                if (vit.size >= 4) {
+                    onVitals(vit[0], vit[1], vit[2], vit[3] != 0)
+                }
+            }
+
             if (now - lastStatsTimeMs >= 350L) {
                 lastStatsTimeMs = now
                 val fps = NativeBridge.nativeGetFps()

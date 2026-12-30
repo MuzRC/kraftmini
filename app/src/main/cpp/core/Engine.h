@@ -1,5 +1,7 @@
 #pragma once
 
+#include "gameplay/MobManager.h"
+#include "gameplay/SoundIds.h"
 #include "physics/PlayerController.h"
 #include "physics/Raycast.h"
 #include "render/Camera.h"
@@ -57,6 +59,8 @@ public:
     void requestLoadWorld(const WorldLoadRequest& req);
     void setTimeMode(int mode);
     int cycleTimeMode();
+    void setPeacefulMode(bool peaceful);
+    bool isPeacefulMode() const { return peacefulMode_.load(); }
 
     // Simpan semua chunk terubah ke disk secara segerak & selamat thread
     int saveWorldNow();
@@ -70,6 +74,9 @@ public:
     void requestPlaceBlock();
 
     std::vector<int> drainBlockEvents();
+    std::vector<int> drainSoundEvents();
+    // [hp(0..20), hunger(0..20), mobCount, damageFlashActive(0/1)]
+    std::array<int, 4> getVitals() const;
 
     std::string gpuInfo() const;
     std::string playerPosString() const;
@@ -84,12 +91,15 @@ private:
     bool handleBlockBreak(const RaycastHit& hit);
     bool handleBlockPlace(const RaycastHit& hit, uint8_t blockId);
     void pushBlockEvent(int code);
+    void pushSoundEvent(int soundId);
+    void applyPlayerDamageLocked(int amount);
     void snapshotPlayerStateLocked();
 
     std::unique_ptr<GlRenderer> renderer_;
     std::unique_ptr<World> world_;
     Camera camera_;
     PlayerController player_;
+    MobManager mobManager_;
 
     mutable std::mutex worldOpMutex_;
 
@@ -110,16 +120,25 @@ private:
 
     std::atomic<bool> menuOrbit_{true};
     std::atomic<bool> creativeMode_{true};
+    std::atomic<bool> peacefulMode_{true};
     std::atomic<bool> desiredFlying_{false};
     std::atomic<int> selectedBlockId_{static_cast<int>(BLK_PLANKS)};
 
     mutable std::mutex eventMutex_;
     std::vector<int> pendingBlockEvents_;
+    std::vector<int> pendingSoundEvents_;
 
     mutable std::mutex statsMutex_;
     std::string posText_ = "XYZ: 2.5, 33.0, 9.5";
     std::string worldStatsText_ = "Chunk: --";
     std::array<float, 7> cachedPlayerState_{2.5f, 33.0f, 9.5f, 0.0f, -0.10f, 0.0f, 0.18f};
+    std::array<int, 4> cachedVitals_{20, 20, 0, 0};
+
+    int playerHp_ = 20;
+    int playerHunger_ = 20;
+    float damageFlashSec_ = 0.0f;
+    float regenTimerSec_ = 0.0f;
+    float hungerDistanceAccum_ = 0.0f;
 
     std::chrono::steady_clock::time_point lastFrameTime_;
     bool hasLastFrame_ = false;
