@@ -1,0 +1,223 @@
+{
+  "version": 1,
+  "recipes": [
+    {
+      "id": "oak_planks",
+      "name": "Papan Kayu",
+      "outputBlockId": 5,
+      "outputCount": 4,
+      "needsTable": false,
+      "ingredients": [
+        {
+          "blockId": 6,
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "crafting_table",
+      "name": "Meja Kerja",
+      "outputBlockId": 17,
+      "outputCount": 1,
+      "needsTable": false,
+      "ingredients": [
+        {
+          "blockId": 5,
+          "count": 4
+        }
+      ]
+    },
+    {
+      "id": "torches",
+      "name": "Obor",
+      "outputBlockId": 15,
+      "outputCount": 4,
+      "needsTable": false,
+      "ingredients": [
+        {
+          "blockId": 5,
+          "count": 2
+        },
+        {
+          "blockId": 4,
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "stone_bricks",
+      "name": "Batu Bata",
+      "outputBlockId": 18,
+      "outputCount": 4,
+      "needsTable": false,
+      "ingredients": [
+        {
+          "blockId": 4,
+          "count": 4
+        }
+      ]
+    },
+    {
+      "id": "red_bricks",
+      "name": "Bata Merah",
+      "outputBlockId": 9,
+      "outputCount": 4,
+      "needsTable": false,
+      "ingredients": [
+        {
+          "blockId": 2,
+          "count": 2
+        },
+        {
+          "blockId": 8,
+          "count": 2
+        }
+      ]
+    },
+    {
+      "id": "glass",
+      "name": "Kaca",
+      "outputBlockId": 10,
+      "outputCount": 2,
+      "needsTable": false,
+      "ingredients": [
+        {
+          "blockId": 8,
+          "count": 2
+        }
+      ]
+    },
+    {
+      "id": "wool_white",
+      "name": "Kain Putih",
+      "outputBlockId": 23,
+      "outputCount": 2,
+      "needsTable": false,
+      "ingredients": [
+        {
+          "blockId": 7,
+          "count": 2
+        }
+      ]
+    },
+    {
+      "id": "bookshelf",
+      "name": "Rak Buku",
+      "outputBlockId": 19,
+      "outputCount": 1,
+      "needsTable": true,
+      "ingredients": [
+        {
+          "blockId": 5,
+          "count": 4
+        },
+        {
+          "blockId": 23,
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "wool_red",
+      "name": "Kain Merah",
+      "outputBlockId": 20,
+      "outputCount": 2,
+      "needsTable": true,
+      "ingredients": [
+        {
+          "blockId": 23,
+          "count": 2
+        },
+        {
+          "blockId": 9,
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "wool_blue",
+      "name": "Kain Biru",
+      "outputBlockId": 21,
+      "outputCount": 2,
+      "needsTable": true,
+      "ingredients": [
+        {
+          "blockId": 23,
+          "count": 2
+        },
+        {
+          "blockId": 4,
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "wool_yellow",
+      "name": "Kain Kuning",
+      "outputBlockId": 22,
+      "outputCount": 2,
+      "needsTable": true,
+      "ingredients": [
+        {
+          "blockId": 23,
+          "count": 2
+        },
+        {
+          "blockId": 8,
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "glowstone",
+      "name": "Glowstone",
+      "outputBlockId": 16,
+      "outputCount": 2,
+      "needsTable": true,
+      "ingredients": [
+        {
+          "blockId": 10,
+          "count": 2
+        },
+        {
+          "blockId": 15,
+          "count": 2
+        }
+      ]
+    },
+    {
+      "id": "snow_block",
+      "name": "Salji",
+      "outputBlockId": 25,
+      "outputCount": 4,
+      "needsTable": true,
+      "ingredients": [
+        {
+          "blockId": 23,
+          "count": 2
+        },
+        {
+          "blockId": 10,
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "tnt_block",
+      "name": "TNT",
+      "outputBlockId": 26,
+      "outputCount": 1,
+      "needsTable": true,
+      "ingredients": [
+        {
+          "blockId": 8,
+          "count": 2
+        },
+        {
+          "blockId": 9,
+          "count": 2
+        }
+      ]
+    }
+  ]
+}

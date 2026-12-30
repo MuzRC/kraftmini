@@ -17,10 +17,10 @@ int World::floorMod16(int v) {
     return v & 15;
 }
 
-World::World(uint32_t seed)
-    : generator_(seed) {
+World::World(uint32_t seed, bool flatWorld)
+    : generator_(seed, flatWorld) {
     workerThread_ = std::thread(&World::workerLoop, this);
-    KM_LOGI("World Fasa 6 (Cahaya Voxel) dimulakan (seed=%u, RD=%d)", seed, renderDistance_);
+    KM_LOGI("World Fasa 7 dimulakan (seed=%u, flat=%d, RD=%d)", seed, flatWorld ? 1 : 0, renderDistance_);
 }
 
 World::~World() {

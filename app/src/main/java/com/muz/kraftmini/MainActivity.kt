@@ -4,14 +4,20 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.ComponentCallbacks2
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -19,6 +25,9 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import com.muz.kraftmini.gameplay.BlockCatalog
+import com.muz.kraftmini.gameplay.InventoryManager
+import com.muz.kraftmini.ui.InventoryDialog
 import com.muz.kraftmini.updater.ApkInstaller
 import com.muz.kraftmini.updater.ReleaseInfo
 import com.muz.kraftmini.updater.UpdateBus
@@ -27,71 +36,94 @@ import com.muz.kraftmini.updater.UpdateDownloadService
 import com.muz.kraftmini.updater.UpdateState
 import java.io.File
 import java.util.Locale
+import kotlin.random.Random
 
 class MainActivity : AppCompatActivity() {
 
-    private data class QuickBlockItem(
-        val blockId: Int,
-        val tileIndex: Int,
-        val label: String
-    )
-
-    private val quickBlocks = listOf(
-        QuickBlockItem(5, 5, "Papan Kayu"),
-        QuickBlockItem(1, 1, "Rumput"),
-        QuickBlockItem(2, 2, "Tanah"),
-        QuickBlockItem(4, 4, "Batu Buntar"),
-        QuickBlockItem(6, 6, "Kayu Balak"),
-        QuickBlockItem(9, 10, "Bata Merah"),
-        QuickBlockItem(10, 11, "Kaca"),
-        QuickBlockItem(13, 14, "Blok Emas"),
-        QuickBlockItem(15, 17, "Obor"),
-        QuickBlockItem(16, 16, "Glowstone")
+    private data class HotbarSlotHolder(
+        val container: FrameLayout,
+        val icon: ImageView,
+        val countBadge: TextView
     )
 
     private lateinit var surfaceView: VoxelSurfaceView
+    private lateinit var gameHudLayer: FrameLayout
+    private lateinit var debugStatsPanel: LinearLayout
     private lateinit var tvTitleVersion: TextView
     private lateinit var tvFps: TextView
     private lateinit var tvWorldStats: TextView
     private lateinit var tvDeviceInfo: TextView
 
+    // Kawalan HUD permainan
     private lateinit var btnTimeCycle: Button
     private lateinit var btnFlyToggle: Button
-    private lateinit var btnRenderDist: Button
-    private lateinit var btnResetCamera: Button
-    private lateinit var btnCheckUpdate: Button
+    private lateinit var btnPauseGame: Button
     private lateinit var btnFlyUp: Button
     private lateinit var btnFlyDown: Button
     private lateinit var btnBreakBlock: Button
     private lateinit var btnPlaceBlock: Button
-
+    private lateinit var btnOpenBag: Button
     private lateinit var tvSelectedBlockName: TextView
     private lateinit var quickHotbarContainer: LinearLayout
-    private val hotbarSlotViews = mutableListOf<ImageView>()
-    private var selectedSlotIndex = 0
 
+    // Menu Utama & Dunia Baharu
+    private lateinit var mainMenuOverlay: FrameLayout
+    private lateinit var cardMainMenu: LinearLayout
+    private lateinit var cardNewWorld: LinearLayout
+    private lateinit var tvMenuVersion: TextView
+    private lateinit var btnModeCreative: Button
+    private lateinit var btnModeSurvival: Button
+    private lateinit var btnMapHills: Button
+    private lateinit var btnMapFlat: Button
+    private lateinit var tvNewWorldSeed: TextView
+
+    // Menu Jeda & Tetapan
+    private lateinit var pauseOverlay: FrameLayout
+    private lateinit var cardPauseMenu: LinearLayout
+    private lateinit var cardSettings: LinearLayout
+    private lateinit var btnPauseSwitchMode: Button
+    private lateinit var btnSetRenderDist: Button
+    private lateinit var btnSetSensitivity: Button
+    private lateinit var btnSetTimeMode: Button
+    private lateinit var btnSetDebugHud: Button
+
+    // Kad Kemas Kini Manual
     private lateinit var updateStatusCard: LinearLayout
     private lateinit var tvUpdateStatus: TextView
     private lateinit var progressUpdate: ProgressBar
     private lateinit var btnUpdateAction: Button
     private lateinit var btnUpdateCancel: Button
 
-    // Status kawalan sentuh D-Pad, lompat & terbang
+    private lateinit var inventory: InventoryManager
+    private var tileBitmaps: Map<Int, Bitmap> = emptyMap()
+    private val hotbarSlots = mutableListOf<HotbarSlotHolder>()
+    private var inventoryDialog: InventoryDialog? = null
+
+    // Keadaan permainan & tetapan
+    private var inGame = false
+    private var settingsReturnToMainMenu = true
+    private var newWorldCreative = true
+    private var newWorldFlat = false
+    private var newWorldSeed = 20260401
+    private var currentRenderDist = 4
+    private var currentSensLevel = 1 // 0=Perlahan, 1=Sederhana, 2=Laju
+    private var currentTimeMode = 0  // 0=Auto, 1=Siang, 2=Senja, 3=Malam
+    private var showDebugHud = true
+
+    // Status kawalan sentuh
     private var holdForward = false
     private var holdBack = false
     private var holdLeft = false
     private var holdRight = false
     private var holdUp = false
     private var holdDown = false
-    private var isFlyingMode = false
     private var lastJumpTapMs = 0L
-    private var currentRenderDist = 4
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var breakButtonHeld = false
     private val breakButtonRepeater = object : Runnable {
         override fun run() {
-            if (breakButtonHeld) {
+            if (breakButtonHeld && inGame) {
                 NativeBridge.nativeBreakTargetBlock()
                 mainHandler.postDelayed(this, 240L)
             }
@@ -112,7 +144,32 @@ class MainActivity : AppCompatActivity() {
         NativeBridge.nativeInit()
         setContentView(R.layout.activity_main)
 
+        inventory = InventoryManager(this)
+        tileBitmaps = AssetTextureLoader.loadAtlasTiles(this, BlockCatalog.allTileIndices(), 64)
+
+        bindViews()
+        setupListeners()
+        setupMovementControls()
+        setupBlockActionButtons()
+        buildHotbarSlots()
+
+        val primaryAbi = Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown"
+        val verLabel = "KraftMini v${BuildConfig.VERSION_NAME} (ABI: $primaryAbi)"
+        tvTitleVersion.text = verLabel
+        tvMenuVersion.text = "v${BuildConfig.VERSION_NAME} • Edisi Ringan Android 8"
+
+        applyRenderDistance(currentRenderDist)
+        applySensitivity(currentSensLevel)
+        applyTimeModeUi(currentTimeMode)
+        refreshNewWorldCardUi()
+        refreshHotbarUi()
+        showMainMenu()
+    }
+
+    private fun bindViews() {
         surfaceView = findViewById(R.id.voxelSurfaceView)
+        gameHudLayer = findViewById(R.id.gameHudLayer)
+        debugStatsPanel = findViewById(R.id.debugStatsPanel)
         tvTitleVersion = findViewById(R.id.tvTitleVersion)
         tvFps = findViewById(R.id.tvFps)
         tvWorldStats = findViewById(R.id.tvWorldStats)
@@ -120,26 +177,42 @@ class MainActivity : AppCompatActivity() {
 
         btnTimeCycle = findViewById(R.id.btnTimeCycle)
         btnFlyToggle = findViewById(R.id.btnFlyToggle)
-        btnRenderDist = findViewById(R.id.btnRenderDist)
-        btnResetCamera = findViewById(R.id.btnResetCamera)
-        btnCheckUpdate = findViewById(R.id.btnCheckUpdate)
+        btnPauseGame = findViewById(R.id.btnPauseGame)
         btnFlyUp = findViewById(R.id.btnFlyUp)
         btnFlyDown = findViewById(R.id.btnFlyDown)
         btnBreakBlock = findViewById(R.id.btnBreakBlock)
         btnPlaceBlock = findViewById(R.id.btnPlaceBlock)
-
+        btnOpenBag = findViewById(R.id.btnOpenBag)
         tvSelectedBlockName = findViewById(R.id.tvSelectedBlockName)
         quickHotbarContainer = findViewById(R.id.quickHotbarContainer)
+
+        mainMenuOverlay = findViewById(R.id.mainMenuOverlay)
+        cardMainMenu = findViewById(R.id.cardMainMenu)
+        cardNewWorld = findViewById(R.id.cardNewWorld)
+        tvMenuVersion = findViewById(R.id.tvMenuVersion)
+        btnModeCreative = findViewById(R.id.btnModeCreative)
+        btnModeSurvival = findViewById(R.id.btnModeSurvival)
+        btnMapHills = findViewById(R.id.btnMapHills)
+        btnMapFlat = findViewById(R.id.btnMapFlat)
+        tvNewWorldSeed = findViewById(R.id.tvNewWorldSeed)
+
+        pauseOverlay = findViewById(R.id.pauseOverlay)
+        cardPauseMenu = findViewById(R.id.cardPauseMenu)
+        cardSettings = findViewById(R.id.cardSettings)
+        btnPauseSwitchMode = findViewById(R.id.btnPauseSwitchMode)
+        btnSetRenderDist = findViewById(R.id.btnSetRenderDist)
+        btnSetSensitivity = findViewById(R.id.btnSetSensitivity)
+        btnSetTimeMode = findViewById(R.id.btnSetTimeMode)
+        btnSetDebugHud = findViewById(R.id.btnSetDebugHud)
 
         updateStatusCard = findViewById(R.id.updateStatusCard)
         tvUpdateStatus = findViewById(R.id.tvUpdateStatus)
         progressUpdate = findViewById(R.id.progressUpdate)
         btnUpdateAction = findViewById(R.id.btnUpdateAction)
         btnUpdateCancel = findViewById(R.id.btnUpdateCancel)
+    }
 
-        val primaryAbi = Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown"
-        tvTitleVersion.text = "KraftMini v${BuildConfig.VERSION_NAME} (ABI: $primaryAbi)"
-
+    private fun setupListeners() {
         surfaceView.statsListener = object : VoxelSurfaceView.StatsListener {
             override fun onStatsUpdated(
                 fps: Float,
@@ -153,41 +226,142 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        setupMovementControls()
-        setupBlockActionButtons()
-        setupQuickHotbar()
-        updateRenderDistanceUi(currentRenderDist)
-        syncFlyUi(NativeBridge.nativeIsFlying())
-
-        btnTimeCycle.setOnClickListener {
-            val mode = NativeBridge.nativeCycleTimeMode()
-            btnTimeCycle.text = when (mode) {
-                1 -> "Siang"
-                2 -> "Senja"
-                3 -> "Malam"
-                else -> "Auto"
+        surfaceView.blockEventListener = object : VoxelSurfaceView.BlockEventListener {
+            override fun onBlockEvents(events: IntArray) {
+                if (inventory.isCreative) return
+                var changed = false
+                for (code in events) {
+                    if (code > 0) {
+                        if (inventory.addItem(code, 1)) changed = true
+                    } else if (code < 0) {
+                        inventory.consumePlacedBlock(-code)
+                        changed = true
+                    }
+                }
+                if (changed) {
+                    refreshHotbarUi()
+                }
             }
         }
 
+        // Menu Utama
+        findViewById<Button>(R.id.btnMenuPlay).setOnClickListener {
+            enterGame()
+        }
+        findViewById<Button>(R.id.btnMenuNewWorld).setOnClickListener {
+            cardMainMenu.visibility = View.GONE
+            cardNewWorld.visibility = View.VISIBLE
+            refreshNewWorldCardUi()
+        }
+        findViewById<Button>(R.id.btnMenuSettings).setOnClickListener {
+            openSettings(fromMainMenu = true)
+        }
+        findViewById<Button>(R.id.btnMenuCheckUpdate).setOnClickListener {
+            triggerManualUpdateCheck()
+        }
+
+        // Dunia Baharu
+        btnModeCreative.setOnClickListener {
+            newWorldCreative = true
+            refreshNewWorldCardUi()
+        }
+        btnModeSurvival.setOnClickListener {
+            newWorldCreative = false
+            refreshNewWorldCardUi()
+        }
+        btnMapHills.setOnClickListener {
+            newWorldFlat = false
+            refreshNewWorldCardUi()
+        }
+        btnMapFlat.setOnClickListener {
+            newWorldFlat = true
+            refreshNewWorldCardUi()
+        }
+        findViewById<Button>(R.id.btnRandomSeed).setOnClickListener {
+            newWorldSeed = Random.nextInt(100000, 99999999)
+            refreshNewWorldCardUi()
+        }
+        findViewById<Button>(R.id.btnNewWorldBack).setOnClickListener {
+            cardNewWorld.visibility = View.GONE
+            cardMainMenu.visibility = View.VISIBLE
+        }
+        findViewById<Button>(R.id.btnCreateWorldGo).setOnClickListener {
+            inventory.resetForMode(creative = newWorldCreative)
+            NativeBridge.nativeRequestNewWorld(newWorldSeed, newWorldFlat, newWorldCreative)
+            refreshHotbarUi()
+            enterGame()
+        }
+
+        // HUD Permainan
+        btnTimeCycle.setOnClickListener {
+            currentTimeMode = NativeBridge.nativeCycleTimeMode()
+            applyTimeModeUi(currentTimeMode)
+        }
         btnFlyToggle.setOnClickListener {
             toggleFlyModeAndRefreshUi()
         }
+        btnPauseGame.setOnClickListener {
+            showPauseMenu()
+        }
+        btnOpenBag.setOnClickListener {
+            openInventoryDialog()
+        }
 
-        btnRenderDist.setOnClickListener {
+        // Menu Jeda
+        findViewById<Button>(R.id.btnPauseResume).setOnClickListener {
+            resumeFromPause()
+        }
+        btnPauseSwitchMode.setOnClickListener {
+            val nextCreative = !inventory.isCreative
+            inventory.resetForMode(creative = nextCreative)
+            NativeBridge.nativeSetCreativeMode(nextCreative)
+            syncGameModeHud()
+            refreshHotbarUi()
+            btnPauseSwitchMode.text = if (nextCreative) "Tukar Mod: Creative" else "Tukar Mod: Survival"
+        }
+        findViewById<Button>(R.id.btnPauseSettings).setOnClickListener {
+            openSettings(fromMainMenu = false)
+        }
+        findViewById<Button>(R.id.btnPauseRespawn).setOnClickListener {
+            NativeBridge.nativeResetCamera()
+            resumeFromPause()
+        }
+        findViewById<Button>(R.id.btnPauseUpdate).setOnClickListener {
+            triggerManualUpdateCheck()
+        }
+        findViewById<Button>(R.id.btnPauseMainMenu).setOnClickListener {
+            showMainMenu()
+        }
+
+        // Tetapan
+        btnSetRenderDist.setOnClickListener {
             val nextRd = if (currentRenderDist >= 6) 3 else currentRenderDist + 1
             applyRenderDistance(nextRd)
         }
-
-        btnResetCamera.setOnClickListener {
-            NativeBridge.nativeResetCamera()
+        btnSetSensitivity.setOnClickListener {
+            applySensitivity((currentSensLevel + 1) % 3)
+        }
+        btnSetTimeMode.setOnClickListener {
+            currentTimeMode = (currentTimeMode + 1) % 4
+            NativeBridge.nativeSetTimeMode(currentTimeMode)
+            applyTimeModeUi(currentTimeMode)
+        }
+        btnSetDebugHud.setOnClickListener {
+            showDebugHud = !showDebugHud
+            debugStatsPanel.visibility = if (showDebugHud) View.VISIBLE else View.GONE
+            btnSetDebugHud.text = if (showDebugHud) "Paparan Info FPS: Hidup" else "Paparan Info FPS: Sorok"
+        }
+        findViewById<Button>(R.id.btnSettingsClose).setOnClickListener {
+            cardSettings.visibility = View.GONE
+            if (settingsReturnToMainMenu) {
+                pauseOverlay.visibility = View.GONE
+                mainMenuOverlay.visibility = View.VISIBLE
+            } else {
+                cardPauseMenu.visibility = View.VISIBLE
+            }
         }
 
-        btnCheckUpdate.setOnClickListener {
-            ensureNotificationPermissionIfNeeded()
-            autoInstallTriggeredForPath = null
-            UpdateChecker.checkLatestRelease()
-        }
-
+        // Kemas Kini Manual
         btnUpdateCancel.setOnClickListener {
             when (UpdateBus.currentState) {
                 is UpdateState.Downloading -> UpdateDownloadService.cancelDownload(this)
@@ -197,7 +371,6 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-
         btnUpdateAction.setOnClickListener {
             when (val st = UpdateBus.currentState) {
                 is UpdateState.Available -> {
@@ -212,45 +385,236 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun setupQuickHotbar() {
-        quickHotbarContainer.removeAllViews()
-        hotbarSlotViews.clear()
+    private fun showMainMenu() {
+        inGame = false
+        clearAllMoveInputs()
+        inventoryDialog?.dismiss()
+        surfaceView.inputEnabled = false
+        surfaceView.cancelActiveTouch()
+        NativeBridge.nativeSetMenuOrbitMode(true)
 
-        val tileIds = quickBlocks.map { it.tileIndex }.toIntArray()
-        val tileBitmaps = AssetTextureLoader.loadAtlasTiles(this, tileIds, 64)
+        gameHudLayer.visibility = View.GONE
+        pauseOverlay.visibility = View.GONE
+        cardSettings.visibility = View.GONE
+        cardNewWorld.visibility = View.GONE
+        cardMainMenu.visibility = View.VISIBLE
+        mainMenuOverlay.visibility = View.VISIBLE
+    }
+
+    private fun enterGame() {
+        inGame = true
+        NativeBridge.nativeSetCreativeMode(inventory.isCreative)
+        NativeBridge.nativeSetMenuOrbitMode(false)
+        mainMenuOverlay.visibility = View.GONE
+        pauseOverlay.visibility = View.GONE
+        gameHudLayer.visibility = View.VISIBLE
+        debugStatsPanel.visibility = if (showDebugHud) View.VISIBLE else View.GONE
+        surfaceView.inputEnabled = true
+        syncGameModeHud()
+        refreshHotbarUi()
+    }
+
+    private fun showPauseMenu() {
+        if (!inGame) return
+        clearAllMoveInputs()
+        inventoryDialog?.dismiss()
+        surfaceView.inputEnabled = false
+        surfaceView.cancelActiveTouch()
+        btnPauseSwitchMode.text = if (inventory.isCreative) "Tukar Mod: Creative" else "Tukar Mod: Survival"
+        cardSettings.visibility = View.GONE
+        cardPauseMenu.visibility = View.VISIBLE
+        pauseOverlay.visibility = View.VISIBLE
+    }
+
+    private fun resumeFromPause() {
+        pauseOverlay.visibility = View.GONE
+        cardSettings.visibility = View.GONE
+        if (inGame) {
+            surfaceView.inputEnabled = true
+        }
+    }
+
+    private fun openSettings(fromMainMenu: Boolean) {
+        settingsReturnToMainMenu = fromMainMenu
+        if (fromMainMenu) {
+            mainMenuOverlay.visibility = View.GONE
+        }
+        cardPauseMenu.visibility = View.GONE
+        cardSettings.visibility = View.VISIBLE
+        pauseOverlay.visibility = View.VISIBLE
+    }
+
+    private fun openInventoryDialog() {
+        if (!inGame) return
+        clearAllMoveInputs()
+        surfaceView.cancelActiveTouch()
+        val dlg = InventoryDialog(this, inventory, tileBitmaps) {
+            refreshHotbarUi()
+        }
+        inventoryDialog = dlg
+        dlg.show()
+    }
+
+    private fun refreshNewWorldCardUi() {
+        btnModeCreative.setBackgroundResource(
+            if (newWorldCreative) R.drawable.bg_hud_button else R.drawable.bg_hud_button_secondary
+        )
+        btnModeSurvival.setBackgroundResource(
+            if (!newWorldCreative) R.drawable.bg_hud_button else R.drawable.bg_hud_button_secondary
+        )
+        btnMapHills.setBackgroundResource(
+            if (!newWorldFlat) R.drawable.bg_hud_button else R.drawable.bg_hud_button_secondary
+        )
+        btnMapFlat.setBackgroundResource(
+            if (newWorldFlat) R.drawable.bg_hud_button else R.drawable.bg_hud_button_secondary
+        )
+        tvNewWorldSeed.text = "Seed: $newWorldSeed"
+    }
+
+    private fun buildHotbarSlots() {
+        quickHotbarContainer.removeAllViews()
+        hotbarSlots.clear()
+
         val density = resources.displayMetrics.density
-        val slotPx = (30f * density).toInt()
+        val slotPx = (32f * density).toInt()
         val padPx = (3f * density).toInt()
         val marginPx = (2f * density).toInt()
 
-        quickBlocks.forEachIndexed { idx, item ->
-            val iv = ImageView(this).apply {
+        for (i in 0 until InventoryManager.HOTBAR_SIZE) {
+            val cell = FrameLayout(this).apply {
                 layoutParams = LinearLayout.LayoutParams(slotPx, slotPx).apply {
                     setMargins(marginPx, 0, marginPx, 0)
                 }
                 setPadding(padPx, padPx, padPx, padPx)
-                scaleType = ImageView.ScaleType.FIT_CENTER
-                tileBitmaps[item.tileIndex]?.let { setImageBitmap(it) }
-                setOnClickListener { selectQuickSlot(idx) }
+                setOnClickListener {
+                    inventory.selectHotbar(i)
+                    refreshHotbarUi()
+                }
             }
-            hotbarSlotViews.add(iv)
-            quickHotbarContainer.addView(iv)
+            val iv = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.FIT_CENTER
+            }
+            val badge = TextView(this).apply {
+                setTextColor(Color.WHITE)
+                textSize = 9f
+                setTypeface(null, Typeface.BOLD)
+                setShadowLayer(2f, 1f, 1f, Color.BLACK)
+            }
+            cell.addView(iv, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            ))
+            cell.addView(badge, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.END
+            ))
+            hotbarSlots.add(HotbarSlotHolder(cell, iv, badge))
+            quickHotbarContainer.addView(cell)
         }
-
-        selectQuickSlot(0)
     }
 
-    private fun selectQuickSlot(index: Int) {
-        selectedSlotIndex = index.coerceIn(0, quickBlocks.lastIndex)
-        val chosen = quickBlocks[selectedSlotIndex]
-        NativeBridge.nativeSetSelectedBlock(chosen.blockId)
-        tvSelectedBlockName.text = "${chosen.label}  (Ketuk: Letak | Tahan: Pecah)"
+    private fun refreshHotbarUi() {
+        NativeBridge.nativeSetSelectedBlock(inventory.selectedBlockId())
+        tvSelectedBlockName.text = inventory.selectedLabel()
 
-        hotbarSlotViews.forEachIndexed { idx, view ->
-            view.setBackgroundResource(
-                if (idx == selectedSlotIndex) R.drawable.bg_hotbar_slot_selected
+        for (i in 0 until InventoryManager.HOTBAR_SIZE) {
+            val holder = hotbarSlots[i]
+            val stack = inventory.slots[i]
+            holder.container.setBackgroundResource(
+                if (i == inventory.selectedHotbarIndex) R.drawable.bg_hotbar_slot_selected
                 else R.drawable.bg_hotbar_slot
             )
+            if (stack.isEmpty()) {
+                holder.icon.setImageDrawable(null)
+                holder.countBadge.text = ""
+            } else {
+                val meta = BlockCatalog.get(stack.blockId)
+                holder.icon.setImageBitmap(meta?.let { tileBitmaps[it.tileIndex] })
+                holder.countBadge.text = if (inventory.isCreative) "" else stack.count.toString()
+            }
+        }
+    }
+
+    private fun syncGameModeHud() {
+        btnFlyToggle.visibility = if (inventory.isCreative) View.VISIBLE else View.GONE
+        syncFlyUi(inventory.isCreative && NativeBridge.nativeIsFlying())
+    }
+
+    private fun toggleFlyModeAndRefreshUi() {
+        if (!inventory.isCreative) return
+        val nowFlying = NativeBridge.nativeToggleFlyMode()
+        syncFlyUi(nowFlying)
+    }
+
+    private fun syncFlyUi(flying: Boolean) {
+        btnFlyToggle.text = if (flying) "Terbang" else "Jalan"
+        btnFlyUp.text = if (flying) "NAIK" else "LOMPAT"
+        btnFlyDown.visibility = if (flying) View.VISIBLE else View.GONE
+        if (!flying && holdDown) {
+            holdDown = false
+            pushMoveInputToNative()
+        }
+    }
+
+    private fun applyRenderDistance(rd: Int) {
+        currentRenderDist = rd.coerceIn(3, 6)
+        btnSetRenderDist.text = "Jarak Pandangan: $currentRenderDist Chunk"
+        NativeBridge.nativeSetRenderDistance(currentRenderDist)
+    }
+
+    private fun applySensitivity(level: Int) {
+        currentSensLevel = level.coerceIn(0, 2)
+        val (sens, label) = when (currentSensLevel) {
+            0 -> 0.0028f to "Perlahan"
+            2 -> 0.0062f to "Laju"
+            else -> 0.0042f to "Sederhana"
+        }
+        surfaceView.lookSensitivity = sens
+        btnSetSensitivity.text = "Sensitiviti Kamera: $label"
+    }
+
+    private fun applyTimeModeUi(mode: Int) {
+        val label = when (mode) {
+            1 -> "Siang"
+            2 -> "Senja"
+            3 -> "Malam"
+            else -> "Auto"
+        }
+        btnTimeCycle.text = label
+        btnSetTimeMode.text = "Kitaran Masa: $label"
+    }
+
+    private fun triggerManualUpdateCheck() {
+        ensureNotificationPermissionIfNeeded()
+        autoInstallTriggeredForPath = null
+        UpdateChecker.checkLatestRelease()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && currentRenderDist > 3) {
+            applyRenderDistance(3)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        when {
+            cardSettings.visibility == View.VISIBLE -> {
+                findViewById<Button>(R.id.btnSettingsClose).performClick()
+            }
+            cardNewWorld.visibility == View.VISIBLE -> {
+                cardNewWorld.visibility = View.GONE
+                cardMainMenu.visibility = View.VISIBLE
+            }
+            pauseOverlay.visibility == View.VISIBLE -> {
+                resumeFromPause()
+            }
+            inGame -> {
+                showPauseMenu()
+            }
+            else -> super.onBackPressed()
         }
     }
 
@@ -281,39 +645,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun toggleFlyModeAndRefreshUi() {
-        val nowFlying = NativeBridge.nativeToggleFlyMode()
-        syncFlyUi(nowFlying)
-    }
-
-    private fun syncFlyUi(flying: Boolean) {
-        isFlyingMode = flying
-        btnFlyToggle.text = if (flying) "Terbang" else "Jalan"
-        btnFlyUp.text = if (flying) "NAIK" else "LOMPAT"
-        btnFlyDown.visibility = if (flying) View.VISIBLE else View.GONE
-        if (!flying && holdDown) {
-            holdDown = false
-            pushMoveInputToNative()
-        }
-    }
-
-    private fun applyRenderDistance(rd: Int) {
-        currentRenderDist = rd.coerceIn(3, 6)
-        updateRenderDistanceUi(currentRenderDist)
-        NativeBridge.nativeSetRenderDistance(currentRenderDist)
-    }
-
-    private fun updateRenderDistanceUi(rd: Int) {
-        btnRenderDist.text = "RD: $rd"
-    }
-
-    override fun onTrimMemory(level: Int) {
-        super.onTrimMemory(level)
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && currentRenderDist > 3) {
-            applyRenderDistance(3)
-        }
-    }
-
     @SuppressLint("ClickableViewAccessibility")
     private fun setupMovementControls() {
         bindHoldButton(findViewById(R.id.btnMoveForward)) { holdForward = it }
@@ -322,17 +653,18 @@ class MainActivity : AppCompatActivity() {
         bindHoldButton(findViewById(R.id.btnMoveRight)) { holdRight = it }
         bindHoldButton(btnFlyDown) { holdDown = it }
 
-        // Butang LOMPAT/NAIK menyokong dwiketuk cepat untuk tukar mod Jalan <-> Terbang gaya MCPE
         btnFlyUp.setOnTouchListener { view, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     view.isPressed = true
-                    val now = SystemClock.uptimeMillis()
-                    if (now - lastJumpTapMs <= 300L) {
-                        lastJumpTapMs = 0L
-                        toggleFlyModeAndRefreshUi()
-                    } else {
-                        lastJumpTapMs = now
+                    if (inventory.isCreative) {
+                        val now = SystemClock.uptimeMillis()
+                        if (now - lastJumpTapMs <= 300L) {
+                            lastJumpTapMs = 0L
+                            toggleFlyModeAndRefreshUi()
+                        } else {
+                            lastJumpTapMs = now
+                        }
                     }
                     holdUp = true
                     pushMoveInputToNative()
@@ -421,6 +753,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        inventoryDialog?.dismiss()
         if (isFinishing) {
             NativeBridge.nativeOnDestroy()
         }
@@ -438,11 +771,9 @@ class MainActivity : AppCompatActivity() {
         when (state) {
             is UpdateState.Idle -> {
                 updateStatusCard.visibility = View.GONE
-                btnCheckUpdate.isEnabled = true
             }
             is UpdateState.Checking -> {
                 updateStatusCard.visibility = View.VISIBLE
-                btnCheckUpdate.isEnabled = false
                 tvUpdateStatus.text = "Menyemak versi baharu di GitHub..."
                 progressUpdate.visibility = View.VISIBLE
                 progressUpdate.isIndeterminate = true
@@ -451,7 +782,6 @@ class MainActivity : AppCompatActivity() {
             }
             is UpdateState.UpToDate -> {
                 updateStatusCard.visibility = View.VISIBLE
-                btnCheckUpdate.isEnabled = true
                 tvUpdateStatus.text = "Versi v${state.currentVersion} sudah paling terkini."
                 progressUpdate.visibility = View.GONE
                 btnUpdateAction.visibility = View.GONE
@@ -460,7 +790,6 @@ class MainActivity : AppCompatActivity() {
             }
             is UpdateState.Available -> {
                 updateStatusCard.visibility = View.VISIBLE
-                btnCheckUpdate.isEnabled = true
                 val sizeLabel = if (state.release.fileSizeBytes > 0L) {
                     " (${UpdateDownloadService.formatBytes(state.release.fileSizeBytes)})"
                 } else {
@@ -475,7 +804,6 @@ class MainActivity : AppCompatActivity() {
             }
             is UpdateState.Downloading -> {
                 updateStatusCard.visibility = View.VISIBLE
-                btnCheckUpdate.isEnabled = false
                 val totalTxt = if (state.totalBytes > 0L) {
                     " / ${UpdateDownloadService.formatBytes(state.totalBytes)}"
                 } else {
@@ -492,7 +820,6 @@ class MainActivity : AppCompatActivity() {
             }
             is UpdateState.ReadyToInstall -> {
                 updateStatusCard.visibility = View.VISIBLE
-                btnCheckUpdate.isEnabled = true
                 tvUpdateStatus.text = "Muat turun v${state.versionName} selesai. Memulakan pemasangan..."
                 progressUpdate.visibility = View.GONE
                 btnUpdateAction.visibility = View.VISIBLE
@@ -507,7 +834,6 @@ class MainActivity : AppCompatActivity() {
             }
             is UpdateState.Error -> {
                 updateStatusCard.visibility = View.VISIBLE
-                btnCheckUpdate.isEnabled = true
                 tvUpdateStatus.text = state.message
                 progressUpdate.visibility = View.GONE
                 btnUpdateAction.visibility = View.GONE

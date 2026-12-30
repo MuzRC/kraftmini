@@ -20,8 +20,15 @@ class VoxelSurfaceView @JvmOverloads constructor(
         fun onStatsUpdated(fps: Float, posText: String, worldStats: String, gpuInfo: String)
     }
 
+    interface BlockEventListener {
+        fun onBlockEvents(events: IntArray)
+    }
+
     private val renderer: VoxelRenderer
     var statsListener: StatsListener? = null
+    var blockEventListener: BlockEventListener? = null
+    var inputEnabled: Boolean = false
+    var lookSensitivity: Float = 0.0042f
 
     private val uiHandler = Handler(Looper.getMainLooper())
     private var lookPointerId: Int = MotionEvent.INVALID_POINTER_ID
@@ -33,12 +40,11 @@ class VoxelSurfaceView @JvmOverloads constructor(
     private var hasDragged: Boolean = false
     private var longPressTriggered: Boolean = false
 
-    private val lookSensitivity: Float = 0.0042f
     private val touchSlopPx: Float = 18f * resources.displayMetrics.density
 
     private val repeatBreakRunnable = object : Runnable {
         override fun run() {
-            if (lookPointerId != MotionEvent.INVALID_POINTER_ID && !hasDragged) {
+            if (inputEnabled && lookPointerId != MotionEvent.INVALID_POINTER_ID && !hasDragged) {
                 longPressTriggered = true
                 NativeBridge.nativeBreakTargetBlock()
                 uiHandler.postDelayed(this, 260L)
@@ -47,20 +53,32 @@ class VoxelSurfaceView @JvmOverloads constructor(
     }
 
     init {
-        // Sasaran wajib OpenGL ES 2.0 untuk keserasian tablet Android 8 (Mali-400/450 dsb.)
         setEGLContextClientVersion(2)
-        // Depth 16-bit lebih selamat dan laju pada GPU lama
         setEGLConfigChooser(8, 8, 8, 8, 16, 0)
         preserveEGLContextOnPause = true
 
-        renderer = VoxelRenderer(context.applicationContext) { fps, posText, worldStats, gpuInfo ->
-            post { statsListener?.onStatsUpdated(fps, posText, worldStats, gpuInfo) }
-        }
+        renderer = VoxelRenderer(
+            appContext = context.applicationContext,
+            onStats = { fps, posText, worldStats, gpuInfo ->
+                post { statsListener?.onStatsUpdated(fps, posText, worldStats, gpuInfo) }
+            },
+            onBlockEvents = { evs ->
+                post { blockEventListener?.onBlockEvents(evs) }
+            }
+        )
         setRenderer(renderer)
         renderMode = RENDERMODE_CONTINUOUSLY
     }
 
+    fun cancelActiveTouch() {
+        uiHandler.removeCallbacks(repeatBreakRunnable)
+        lookPointerId = MotionEvent.INVALID_POINTER_ID
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!inputEnabled) {
+            return false
+        }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 if (lookPointerId == MotionEvent.INVALID_POINTER_ID) {
@@ -108,7 +126,6 @@ class VoxelSurfaceView @JvmOverloads constructor(
                 if (event.getPointerId(idx) == lookPointerId) {
                     uiHandler.removeCallbacks(repeatBreakRunnable)
                     val elapsed = SystemClock.uptimeMillis() - downTimeMs
-                    // Ketuk pantas tanpa seret = susun blok baharu (gaya MCPE)
                     if (!hasDragged && !longPressTriggered && elapsed < 260L) {
                         NativeBridge.nativePlaceTargetBlock()
                     }
@@ -124,8 +141,7 @@ class VoxelSurfaceView @JvmOverloads constructor(
     }
 
     override fun onPause() {
-        uiHandler.removeCallbacks(repeatBreakRunnable)
-        lookPointerId = MotionEvent.INVALID_POINTER_ID
+        cancelActiveTouch()
         queueEvent { NativeBridge.nativeOnPause() }
         super.onPause()
     }
@@ -137,7 +153,8 @@ class VoxelSurfaceView @JvmOverloads constructor(
 
     private class VoxelRenderer(
         private val appContext: Context,
-        private val onStats: (Float, String, String, String) -> Unit
+        private val onStats: (Float, String, String, String) -> Unit,
+        private val onBlockEvents: (IntArray) -> Unit
     ) : Renderer {
         private var lastStatsTimeMs: Long = 0L
         private var cachedGpuInfo: String = "Mengesan GPU..."
@@ -163,6 +180,12 @@ class VoxelSurfaceView @JvmOverloads constructor(
 
         override fun onDrawFrame(gl: GL10?) {
             NativeBridge.nativeOnDrawFrame()
+
+            val evs = NativeBridge.nativeDrainBlockEvents()
+            if (evs != null && evs.isNotEmpty()) {
+                onBlockEvents(evs)
+            }
+
             val now = SystemClock.uptimeMillis()
             if (now - lastStatsTimeMs >= 350L) {
                 lastStatsTimeMs = now

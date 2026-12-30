@@ -20,7 +20,9 @@ namespace km {
 
 class World {
 public:
-    explicit World(uint32_t seed = 20260401u);
+    explicit World(uint32_t seed = 20260401u, bool flatWorld = false);
+    uint32_t seed() const { return generator_.seed(); }
+    bool isFlatWorld() const { return generator_.isFlatWorld(); }
     ~World();
 
     World(const World&) = delete;

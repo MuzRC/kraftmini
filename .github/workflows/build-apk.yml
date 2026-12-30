@@ -46,7 +46,7 @@ jobs:
       - name: Build Signed Release APK
         env:
           VERSION_CODE: ${{ github.run_number }}
-          VERSION_NAME: 0.6.${{ github.run_number }}
+          VERSION_NAME: 0.7.${{ github.run_number }}
           SIGNING_STORE_FILE: ${{ runner.temp }}/kraftmini-release.keystore
           SIGNING_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
@@ -56,7 +56,7 @@ jobs:
 
       - name: Prepare Release Artifact
         env:
-          VERSION_NAME: 0.6.${{ github.run_number }}
+          VERSION_NAME: 0.7.${{ github.run_number }}
         run: |
           APK_SRC="app/build/outputs/apk/release/app-release.apk"
           if [ ! -f "$APK_SRC" ]; then
@@ -75,15 +75,15 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.6.${{ github.run_number }}
-          name: KraftMini v0.6.${{ github.run_number }} (Fasa 6)
+          tag_name: v0.7.${{ github.run_number }}
+          name: KraftMini v0.7.${{ github.run_number }} (Fasa 7)
           body: |
-            Binaan automatik KraftMini v0.6.${{ github.run_number }}.
+            Binaan automatik KraftMini v0.7.${{ github.run_number }}.
 
-            **Sorotan Fasa 6:**
-            - Sistem pencahayaan voxel sebenar: cahaya langit (sky light 0..15) & cahaya obor/glowstone (block light BFS 0..15) merentas sempadan chunk
-            - Ambient Occlusion (AO) pada bucu blok dengan putaran pepenjuru quad automatik (bayang lembut & tajam)
-            - Kitaran siang-malam penuh: langit berubah fajar/siang/senja/malam, matahari, bulan & bintang + butang suis masa (Auto/Siang/Senja/Malam)
-            - Blok sumber cahaya baharu: Obor 3D berkelip (cahaya 14) & Lampu Glowstone (cahaya 15) + bar cepat 10 blok
-            - Pondok permulaan kini siap berlampu Glowstone & 2 Obor pada tiang emas
-          files: release_out/KraftMini-v0.6.${{ github.run_number }}.apk
+            **Sorotan Fasa 7:**
+            - Skrin Menu Utama gaya MCPE dengan kamera 3D berpusing di latar belakang (MAIN, DUNIA BARU, TETAPAN & Kemas Kini)
+            - Pilihan Dunia Baharu: Mod Creative / Survival, Jenis Peta Bukit & Pokok atau Tanah Rata (Superflat) + Seed
+            - Hotbar 9 slot + butang Beg (...) & sistem Crafting berasaskan resipi JSON (assets/data/recipes.json)
+            - 10 blok binaan & hiasan baharu (27 jenis blok): Meja Kerja, Batu Bata, Rak Buku, Kain Warna-warni, Blok Berlian, Salji & TNT
+            - Menu Jeda (||) dalam permainan & kawalan sensitiviti kamera + suis paparan diagnostik
+          files: release_out/KraftMini-v0.7.${{ github.run_number }}.apk

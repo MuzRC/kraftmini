@@ -26,65 +26,63 @@ Lapisan UI   : Kotlin nipis + Android XML View klasik (ringan & jimat RAM)
                           RD 3-6 & perlindungan RAM Android 8 (onTrimMemory).
 - [SELESAI] Fasa 5 / 10 : Fizik pemain AABB (graviti, lompat, berenang, mod terbang),
                           DDA Raycast, bingkai sasaran blok & bina/pecah blok.
-- [SEMASA ] Fasa 6 / 10 : SIAP DIJANA (Menunggu push & ujian APK v0.6.x di tablet)
-  Perubahan Utama Fasa 6:
-  1. Storan Cahaya 2-Saluran (world/Chunk.h/.cpp):
-     - Tatasusunan lights_ mampat 1 bait per blok (4-bit skyLight 0..15 +
-       4-bit blockLight 0..15 = 32 KB/chunk; jumlah blok+cahaya 64 KB/chunk).
-  2. Enjin Cahaya BFS Flood-Fill (world/Lighting.h/.cpp):
-     - Kiraan cahaya langit & lampu setempat dijalankan terus di worker thread.
-     - Penyebaran merentas sempadan apabila chunk baharu dicantum ke dunia.
-     - Kemas kini tambah+padam BFS dunia tempatan (had langkah selamat CPU lama)
-       setiap kali blok dipecah atau diletak.
-  3. Ambient Occlusion (AO) & Cahaya Bucu Licin (world/ChunkMesher.h/.cpp):
-     - Bucu dinaik taraf ke 12-bait (skyLight & blockLight disimpan terus 0..255
-       tanpa bitshift GLSL ES 1.00 yang tidak disokong GLES 2.0).
-     - Pengiraan AO 4-tahap pada setiap bucu + putaran pepenjuru quad automatik.
-  4. Kitaran Siang-Malam & Langit Dinamik (render/SkyRenderer.h/.cpp + Engine):
-     - Matahari, bulan, halo lembut & 120 bintang (diputar ikut kamera tanpa
-       terjemahan) + kabus ufuk & tint cahaya berubah lancar (240 saat/kitaran).
-     - Butang kanan atas "Auto / Siang / Senja / Malam" untuk terus uji suasana
-       malam serta cahaya obor/glowstone + jam HH:MM pada panel statistik.
-  5. Blok Sumber Cahaya Baharu (BlockRegistry, atlas.png, GlRenderer, Hotbar):
-     - Jubin baharu atlas.png: Tile 16 (Glowstone, cahaya 15) & Tile 17 (Obor,
-       cahaya 14) tanpa mengubah jubin 0..15 sedia ada.
-     - Obor dilukis sebagai model 3D batang kayu + api berkelip (tidak menghalang
-       laluan pemain). Kotak bingkai sasaran bertukar kelabu cerah waktu malam.
-     - Bar cepat kini 10 blok (termasuk Obor & Glowstone) dalam HorizontalScrollView.
-     - Pondok permulaan ditambah lampu Glowstone bumbung & 3 Obor.
-     - Shader terrain bebas pow(0.0, ...) bagi mengelakkan ralat driver Mali-400.
+- [SELESAI] Fasa 6 / 10 : Pencahayaan voxel 2-saluran BFS (skyLight + blockLight),
+                          Ambient Occlusion (AO) bucu 12-bait, kitaran siang-malam
+                          penuh (matahari, bulan, bintang) & Obor 3D + Glowstone.
+- [SEMASA ] Fasa 7 / 10 : SIAP DIJANA (Menunggu push & ujian APK v0.7.x di tablet)
+  Perubahan Utama Fasa 7:
+  1. Skrin Menu Utama & Menu Jeda Gaya MCPE (activity_main.xml, MainActivity.kt):
+     - Latar belakang dunia 3D berpusing perlahan (Engine::setMenuOrbitMode) semasa
+       di Menu Utama tanpa beban tambahan.
+     - Pilihan MAIN, DUNIA BARU (Creative/Survival, Bukit & Pokok / Tanah Rata,
+       Seed rawak), TETAPAN (RD 3-6, Sensitiviti Kamera, Kitaran Masa, Sorok/Papar
+       Info FPS) & Kemas Kini Manual kekal tersedia di Menu Utama & Menu Jeda (||).
+  2. 10 Blok Baharu Mesra Budak (atlas.png jubin 18..29 + BlockRegistry 27 blok):
+     - Meja Kerja, Batu Bata, Rak Buku, Kain Merah/Biru/Kuning/Putih, Blok Berlian,
+       Salji (turut muncul di puncak gunung tinggi) & TNT.
+     - Jubin 0..17 sedia ada dikekalkan 100% utuh; pondok permulaan ditambah Meja
+       Kerja & Rak Buku di dalam.
+  3. Penjana Dunia Tanah Rata / Superflat (WorldGen.h/.cpp, World.h/.cpp, Engine):
+     - Mod Tanah Rata (bedrock + batu + tanah + rumput rata) khas untuk budak
+       bina rumah/bandar besar dengan mudah.
+  4. Hotbar 9 Slot, Beg Penuh & Crafting Berasaskan JSON:
+     - Fail data assets/data/recipes.json memuatkan 14 resipi (Papan Kayu, Meja
+       Kerja, Obor, Batu Bata, Bata Merah, Kaca, Kain warna-warni, Rak Buku,
+       Glowstone, Salji & TNT).
+     - InventoryManager.kt + InventoryDialog.kt + BlockCatalog.kt:
+       * Mod Creative: pilih mana-mana 25 blok ke dalam 9 slot Hotbar tanpa had.
+       * Mod Survival: pecah blok menuai item ke beg (contoh: Rumput->Tanah,
+         Batu->Batu Buntar), letak blok menolak 1 unit, & resipi Crafting guna
+         bahan sebenar (disegerakkan melalui nativeDrainBlockEvents tanpa sekat UI).
 
-[FAIL DITAMBAH / DIKEMASKINI DALAM FASA 6]
-(Fail Fasa 1-5 yang tidak berubah seperti updater/, World.h, WorldGen.h, Raycast,
- PlayerController, VoxelSurfaceView, AssetTextureLoader tidak disertakan semula)
+[FAIL DITAMBAH / DIKEMASKINI DALAM FASA 7]
+(Fail Fasa 1-6 yang tidak berubah seperti updater/, Chunk, Lighting, ChunkMesher,
+ SkyRenderer, GlRenderer, Camera, Raycast, PlayerController, CMakeLists.txt
+ tidak disertakan semula dalam ZIP Fasa 7)
 * DIKEMASKINI: .github/workflows/build-apk.yml
 * DIKEMASKINI: app/src/main/assets/textures/atlas.png
-* DIKEMASKINI: app/src/main/cpp/CMakeLists.txt
+* BARU       : app/src/main/assets/data/recipes.json
 * DIKEMASKINI: app/src/main/cpp/world/BlockRegistry.h
 * DIKEMASKINI: app/src/main/cpp/world/BlockRegistry.cpp
-* DIKEMASKINI: app/src/main/cpp/world/Chunk.h
-* DIKEMASKINI: app/src/main/cpp/world/Chunk.cpp
-* BARU       : app/src/main/cpp/world/Lighting.h
-* BARU       : app/src/main/cpp/world/Lighting.cpp
-* DIKEMASKINI: app/src/main/cpp/world/ChunkMesher.h
-* DIKEMASKINI: app/src/main/cpp/world/ChunkMesher.cpp
+* DIKEMASKINI: app/src/main/cpp/world/WorldGen.h
 * DIKEMASKINI: app/src/main/cpp/world/WorldGen.cpp
+* DIKEMASKINI: app/src/main/cpp/world/World.h
 * DIKEMASKINI: app/src/main/cpp/world/World.cpp
-* BARU       : app/src/main/cpp/render/SkyRenderer.h
-* BARU       : app/src/main/cpp/render/SkyRenderer.cpp
-* DIKEMASKINI: app/src/main/cpp/render/Camera.h
-* DIKEMASKINI: app/src/main/cpp/render/Camera.cpp
-* DIKEMASKINI: app/src/main/cpp/render/GlRenderer.h
-* DIKEMASKINI: app/src/main/cpp/render/GlRenderer.cpp
 * DIKEMASKINI: app/src/main/cpp/core/Engine.h
 * DIKEMASKINI: app/src/main/cpp/core/Engine.cpp
 * DIKEMASKINI: app/src/main/cpp/jni/NativeEntry.cpp
+* BARU       : app/src/main/java/com/muz/kraftmini/gameplay/BlockCatalog.kt
+* BARU       : app/src/main/java/com/muz/kraftmini/gameplay/InventoryManager.kt
+* BARU       : app/src/main/java/com/muz/kraftmini/ui/InventoryDialog.kt
 * DIKEMASKINI: app/src/main/java/com/muz/kraftmini/NativeBridge.kt
+* DIKEMASKINI: app/src/main/java/com/muz/kraftmini/VoxelSurfaceView.kt
 * DIKEMASKINI: app/src/main/java/com/muz/kraftmini/MainActivity.kt
+* BARU       : app/src/main/res/drawable/bg_menu_card.xml
+* DIKEMASKINI: app/src/main/res/values/strings.xml
 * DIKEMASKINI: app/src/main/res/layout/activity_main.xml
 * DIKEMASKINI: docs/handoff.txt
 
-[STRUKTUR FAIL PENUH KUMULATIF (FASA 1 HINGGA FASA 6)]
+[STRUKTUR FAIL PENUH KUMULATIF (FASA 1 HINGGA FASA 7)]
 .github/workflows/build-apk.yml
 .gitignore
 build.gradle.kts
@@ -95,6 +93,7 @@ app/build.gradle.kts
 app/proguard-rules.pro
 app/src/main/AndroidManifest.xml
 app/src/main/assets/textures/atlas.png
+app/src/main/assets/data/recipes.json
 app/src/main/res/xml/file_paths.xml
 app/src/main/res/values/strings.xml
 app/src/main/res/values/styles.xml
@@ -106,12 +105,16 @@ app/src/main/res/drawable/bg_action_break.xml
 app/src/main/res/drawable/bg_action_place.xml
 app/src/main/res/drawable/bg_hotbar_slot.xml
 app/src/main/res/drawable/bg_hotbar_slot_selected.xml
+app/src/main/res/drawable/bg_menu_card.xml
 app/src/main/res/layout/activity_main.xml
 app/src/main/res/mipmap-{mdpi,hdpi,xhdpi,xxhdpi}/ic_launcher.png
 app/src/main/java/com/muz/kraftmini/AssetTextureLoader.kt
 app/src/main/java/com/muz/kraftmini/MainActivity.kt
 app/src/main/java/com/muz/kraftmini/NativeBridge.kt
 app/src/main/java/com/muz/kraftmini/VoxelSurfaceView.kt
+app/src/main/java/com/muz/kraftmini/gameplay/BlockCatalog.kt
+app/src/main/java/com/muz/kraftmini/gameplay/InventoryManager.kt
+app/src/main/java/com/muz/kraftmini/ui/InventoryDialog.kt
 app/src/main/java/com/muz/kraftmini/updater/UpdateModels.kt
 app/src/main/java/com/muz/kraftmini/updater/UpdateBus.kt
 app/src/main/java/com/muz/kraftmini/updater/UpdateChecker.kt
@@ -145,16 +148,16 @@ app/src/main/cpp/physics/PlayerController.h
 app/src/main/cpp/physics/PlayerController.cpp
 app/src/main/cpp/jni/NativeEntry.cpp
 
-[SEMAKAN UJIAN FASA 6 DI TABLET ANDROID 8]
-1. Kemas kini terus melalui butang "Kemas Kini" (v0.5.x -> v0.6.x) atau pasang APK.
-2. Tekan butang "Auto" -> "Senja" -> "Malam": bintang, bulan & langit gelap muncul.
-3. Pondok permulaan menyala terang melalui Obor berkelip & lampu Glowstone bumbung.
-4. Pilih Obor atau Glowstone pada bar bawah (tatal ke kanan jika skrin kecil), letak
-   dalam gua atau tepi rumah — cahaya jingga hangat terus menerangi kawasan sekeliling.
-5. Bucu blok & dinding pondok menunjukkan bayang sudut lembut (Ambient Occlusion).
+[SEMAKAN UJIAN FASA 7 DI TABLET ANDROID 8]
+1. Kemas kini terus melalui butang "Kemas Kini" (v0.6.x -> v0.7.x) atau pasang APK.
+2. Masa buka app: Menu Utama muncul di atas pemandangan dunia 3D yang berpusing perlahan.
+3. Uji DUNIA BARU -> Tanah Rata (Creative) dan Bukit & Pokok (Survival).
+4. Tekan butang "..." di hujung Hotbar untuk buka katalog 25 blok & tab Crafting 14 resipi.
+5. Dalam mod Survival: pecah pokok/tanah -> jumlah item naik di Hotbar -> buat Papan Kayu/Obor.
 
-[PELAN FASA SETERUSNYA (FASA 7 / 10)]
-- Skrin Menu Utama ringan (MAIN, DUNIA BARU: Creative/Survival & Jenis Peta
-  Bukit/Tanah Rata, TETAPAN) sebelum masuk ke dunia permainan.
-- Sistem Beg/Inventory penuh (semua blok tersedia + suis Creative/Survival),
-  Crafting 2x2 / 3x3 ringkas berasaskan resipi data & ikon blok penuh.
+[PELAN FASA SETERUSNYA (FASA 8 / 10)]
+- Sistem Simpan & Muat Dunia (Save System): simpan chunk yang diubah sahaja dalam
+  format binari mampatan zlib (terbina dalam NDK), bersama metadata dunia (nama,
+  seed, jenis peta, mod, kedudukan pemain & isi beg) dalam storan tempatan telefon.
+- Senarai dunia tersimpan pada Menu Utama supaya anak boleh sambung bina rumah yang
+  sama setiap hari walaupun tablet dimatikan.

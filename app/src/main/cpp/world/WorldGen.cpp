@@ -26,8 +26,8 @@ inline int fastFloor(float v) {
 
 } // namespace
 
-WorldGen::WorldGen(uint32_t seed)
-    : seed_(seed) {}
+WorldGen::WorldGen(uint32_t seed, bool flatWorld)
+    : seed_(seed), flatWorld_(flatWorld) {}
 
 uint32_t WorldGen::hash2D(int x, int z, uint32_t salt) const {
     uint32_t h = static_cast<uint32_t>(x) * 374761393u +
@@ -126,6 +126,7 @@ WorldGen::BiomeType WorldGen::biomeAt(int wx, int wz, float& outHeat, float& out
 }
 
 int WorldGen::surfaceHeightAt(int wx, int wz) const {
+    if (flatWorld_) return kSeaLevel;
     const float fx = static_cast<float>(wx);
     const float fz = static_cast<float>(wz);
 
@@ -174,8 +175,41 @@ bool WorldGen::isCaveAt(int wx, int wy, int wz) const {
     return (n1 + n2 * 0.35f) > 0.56f;
 }
 
+void WorldGen::generateFlatChunk(Chunk& chunk) const {
+    for (int lz = 0; lz < kChunkSizeZ; ++lz) {
+        for (int lx = 0; lx < kChunkSizeX; ++lx) {
+            chunk.setBlock(lx, 0, lz, BLK_BEDROCK);
+            for (int y = 1; y <= kSeaLevel - 4; ++y) {
+                chunk.setBlock(lx, y, lz, BLK_STONE);
+            }
+            for (int y = kSeaLevel - 3; y <= kSeaLevel - 1; ++y) {
+                chunk.setBlock(lx, y, lz, BLK_DIRT);
+            }
+            chunk.setBlock(lx, kSeaLevel, lz, BLK_GRASS);
+        }
+    }
+    // Letak satu Meja Kerja & 2 Obor penanda titik permulaan di (2, kSeaLevel+1, 2)
+    const int ox = chunk.worldOriginX();
+    const int oz = chunk.worldOriginZ();
+    auto putLocal = [&](int wx, int wy, int wz, uint8_t b) {
+        const int lx = wx - ox;
+        const int lz = wz - oz;
+        if (lx >= 0 && lx < kChunkSizeX && lz >= 0 && lz < kChunkSizeZ) {
+            chunk.setBlock(lx, wy, lz, b);
+        }
+    };
+    putLocal(2, kSeaLevel + 1, 2, BLK_CRAFTING_TABLE);
+    putLocal(1, kSeaLevel + 1, 2, BLK_TORCH);
+    putLocal(3, kSeaLevel + 1, 2, BLK_TORCH);
+    Lighting::computeChunkLocalLight(chunk);
+}
+
 void WorldGen::generateChunk(Chunk& chunk) const {
     chunk.clear();
+    if (flatWorld_) {
+        generateFlatChunk(chunk);
+        return;
+    }
 
     const int originX = chunk.worldOriginX();
     const int originZ = chunk.worldOriginZ();
@@ -201,6 +235,8 @@ void WorldGen::generateChunk(Chunk& chunk) const {
                 if (y == surfaceY) {
                     if (biome == BIOME_DESERT || surfaceY <= kSeaLevel + 1) {
                         blk = BLK_SAND;
+                    } else if (surfaceY >= 60) {
+                        blk = BLK_SNOW;
                     } else if (surfaceY >= 54) {
                         blk = BLK_STONE;
                     } else {
@@ -380,7 +416,9 @@ void WorldGen::stampSpawnCottageIfOverlaps(Chunk& chunk) const {
     setIfLocal(-1, baseY + 2, 5, BLK_TORCH);
     setIfLocal(5, baseY + 2, 5, BLK_TORCH);
     setIfLocal(2, baseY + 4, 2, BLK_GLOWSTONE);
-    setIfLocal(1, baseY + 1, 1, BLK_TORCH);
+    setIfLocal(1, baseY + 1, 1, BLK_CRAFTING_TABLE);
+    setIfLocal(3, baseY + 1, 1, BLK_BOOKSHELF);
+    setIfLocal(1, baseY + 2, 1, BLK_TORCH);
 }
 
 } // namespace km

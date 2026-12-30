@@ -2,17 +2,18 @@
 #include "core/AndroidLog.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 namespace km {
 
 Engine::Engine()
     : renderer_(std::make_unique<GlRenderer>()),
-      world_(std::make_unique<World>(20260401u)) {
+      world_(std::make_unique<World>(20260401u, false)) {
     world_->setRenderDistance(4);
     world_->primeSpawnArea(0, 0);
     resetPlayerToSpawn();
-    KM_LOGI("KraftMini Engine created (Phase 6 Voxel Lighting + Day/Night)");
+    KM_LOGI("KraftMini Engine created (Phase 7 Menu + Inventory + Crafting)");
 }
 
 Engine::~Engine() {
@@ -20,7 +21,9 @@ Engine::~Engine() {
 }
 
 void Engine::resetPlayerToSpawn() {
-    player_.setFlying(desiredFlying_.load());
+    const bool allowFly = creativeMode_.load() && desiredFlying_.load();
+    desiredFlying_.store(allowFly);
+    player_.setFlying(allowFly);
     player_.resetToSpawn(*world_);
     camera_.setPosition(player_.eyeX(), player_.eyeY(), player_.eyeZ(), 0.0f, -0.10f);
 }
@@ -37,6 +40,40 @@ void Engine::applyRenderDistanceLocked(int rd) {
         renderer_->setFogRange(nearFog, farFog);
     }
     camera_.setFarPlane(farFog + 48.0f);
+}
+
+void Engine::applyNewWorldOnGlThread(uint32_t seed, bool flatWorld, bool creativeMode) {
+    KM_LOGI("Creating new world: seed=%u flat=%d creative=%d", seed, flatWorld ? 1 : 0, creativeMode ? 1 : 0);
+    if (renderer_) {
+        renderer_->clearChunkMeshes();
+    }
+    world_.reset();
+
+    creativeMode_.store(creativeMode);
+    if (!creativeMode) {
+        desiredFlying_.store(false);
+    }
+
+    const int rd = activeRenderDistance_.load();
+    world_ = std::make_unique<World>(seed, flatWorld);
+    world_->setRenderDistance(rd);
+    world_->primeSpawnArea(0, 0);
+    resetPlayerToSpawn();
+
+    {
+        std::lock_guard<std::mutex> lock(eventMutex_);
+        pendingBlockEvents_.clear();
+    }
+
+    world_->markAllChunksDirty();
+    world_->rebuildImmediateBudget(
+        player_.x(),
+        player_.z(),
+        9,
+        [this](const ChunkMeshData& mesh) {
+            if (renderer_) renderer_->uploadChunkMesh(mesh);
+        }
+    );
 }
 
 void Engine::onSurfaceCreated() {
@@ -95,30 +132,36 @@ void Engine::setRenderDistance(int radiusChunks) {
     renderDistanceDirty_ = true;
 }
 
-bool Engine::toggleFlyMode() {
-    const bool next = !desiredFlying_.load();
-    desiredFlying_.store(next);
-    return next;
-}
-
-void Engine::setSelectedBlock(int blockId) {
-    if (blockId > BLK_AIR && blockId < BLK_COUNT && blockId != BLK_BEDROCK) {
-        selectedBlockId_.store(blockId);
+void Engine::setMenuOrbitMode(bool orbitActive) {
+    menuOrbit_.store(orbitActive);
+    if (!orbitActive) {
+        std::lock_guard<std::mutex> lock(inputMutex_);
+        pendingYaw_ = 0.0f;
+        pendingPitch_ = 0.0f;
+        pendingBreakCount_ = 0;
+        pendingPlaceCount_ = 0;
     }
 }
 
-void Engine::requestBreakBlock() {
+void Engine::setCreativeMode(bool creative) {
+    creativeMode_.store(creative);
+    if (!creative) {
+        desiredFlying_.store(false);
+    }
+}
+
+void Engine::requestNewWorld(uint32_t seed, bool flatWorld, bool creativeMode) {
     std::lock_guard<std::mutex> lock(inputMutex_);
-    if (pendingBreakCount_ < 4) {
-        pendingBreakCount_++;
-    }
+    pendingWorldSeed_ = (seed == 0u) ? 20260401u : seed;
+    pendingWorldFlat_ = flatWorld;
+    pendingWorldCreative_ = creativeMode;
+    newWorldPending_ = true;
+    pendingBreakCount_ = 0;
+    pendingPlaceCount_ = 0;
 }
 
-void Engine::requestPlaceBlock() {
-    std::lock_guard<std::mutex> lock(inputMutex_);
-    if (pendingPlaceCount_ < 4) {
-        pendingPlaceCount_++;
-    }
+void Engine::setTimeMode(int mode) {
+    timeMode_.store(std::clamp(mode, 0, 3));
 }
 
 int Engine::cycleTimeMode() {
@@ -127,18 +170,71 @@ int Engine::cycleTimeMode() {
     return next;
 }
 
+bool Engine::toggleFlyMode() {
+    if (!creativeMode_.load()) {
+        desiredFlying_.store(false);
+        return false;
+    }
+    const bool next = !desiredFlying_.load();
+    desiredFlying_.store(next);
+    return next;
+}
+
+void Engine::setSelectedBlock(int blockId) {
+    if (blockId == 0) {
+        selectedBlockId_.store(0);
+        return;
+    }
+    if (blockId > BLK_AIR && blockId < BLK_COUNT && blockId != BLK_BEDROCK) {
+        selectedBlockId_.store(blockId);
+    }
+}
+
+void Engine::requestBreakBlock() {
+    if (menuOrbit_.load()) return;
+    std::lock_guard<std::mutex> lock(inputMutex_);
+    if (pendingBreakCount_ < 4) {
+        pendingBreakCount_++;
+    }
+}
+
+void Engine::requestPlaceBlock() {
+    if (menuOrbit_.load()) return;
+    std::lock_guard<std::mutex> lock(inputMutex_);
+    if (pendingPlaceCount_ < 4) {
+        pendingPlaceCount_++;
+    }
+}
+
+void Engine::pushBlockEvent(int code) {
+    std::lock_guard<std::mutex> lock(eventMutex_);
+    if (pendingBlockEvents_.size() < 64) {
+        pendingBlockEvents_.push_back(code);
+    }
+}
+
+std::vector<int> Engine::drainBlockEvents() {
+    std::vector<int> out;
+    std::lock_guard<std::mutex> lock(eventMutex_);
+    out.swap(pendingBlockEvents_);
+    return out;
+}
+
 bool Engine::handleBlockBreak(const RaycastHit& hit) {
     if (!hit.hit) return false;
-    // Lindungi bedrock di dasar dunia supaya pemain tidak jatuh ke ruang kosong
     if (hit.by <= 0 || hit.blockId == BLK_BEDROCK) {
         return false;
     }
+    const uint8_t dropId = BlockRegistry::survivalDrop(hit.blockId);
     world_->setBlockWorld(hit.bx, hit.by, hit.bz, BLK_AIR);
+    if (dropId > BLK_AIR && dropId < BLK_COUNT) {
+        pushBlockEvent(static_cast<int>(dropId));
+    }
     return true;
 }
 
 bool Engine::handleBlockPlace(const RaycastHit& hit, uint8_t blockId) {
-    if (!hit.hit) return false;
+    if (!hit.hit || blockId == BLK_AIR || blockId >= BLK_COUNT) return false;
     if (hit.nx == 0 && hit.ny == 0 && hit.nz == 0) return false;
 
     const int tx = hit.bx + hit.nx;
@@ -153,12 +249,12 @@ bool Engine::handleBlockPlace(const RaycastHit& hit, uint8_t blockId) {
         return false;
     }
 
-    // Halang meletak blok pepejal tepat dalam kotak badan pemain
     if (BlockRegistry::isSolid(blockId) && player_.intersectsBlock(tx, ty, tz)) {
         return false;
     }
 
     world_->setBlockWorld(tx, ty, tz, blockId);
+    pushBlockEvent(-static_cast<int>(blockId));
     return true;
 }
 
@@ -175,6 +271,10 @@ void Engine::onDrawFrame() {
 
     int breakReqs = 0;
     int placeReqs = 0;
+    bool doNewWorld = false;
+    uint32_t nwSeed = 0u;
+    bool nwFlat = false;
+    bool nwCreative = true;
 
     if (!paused_) {
         float fwd = 0.0f, str = 0.0f, vert = 0.0f;
@@ -200,77 +300,104 @@ void Engine::onDrawFrame() {
             placeReqs = pendingPlaceCount_;
             pendingBreakCount_ = 0;
             pendingPlaceCount_ = 0;
+            if (newWorldPending_) {
+                doNewWorld = true;
+                nwSeed = pendingWorldSeed_;
+                nwFlat = pendingWorldFlat_;
+                nwCreative = pendingWorldCreative_;
+                newWorldPending_ = false;
+            }
         }
 
         if (rdChanged) {
             applyRenderDistanceLocked(newRd);
         }
-        if (doReset) {
+        if (doNewWorld) {
+            applyNewWorldOnGlThread(nwSeed, nwFlat, nwCreative);
+        } else if (doReset) {
             resetPlayerToSpawn();
         }
-        if (dYaw != 0.0f || dPitch != 0.0f) {
-            camera_.addLookDelta(dYaw, dPitch);
-        }
 
-        const bool wantFly = desiredFlying_.load();
-        if (player_.isFlying() != wantFly) {
-            player_.setFlying(wantFly);
-        }
-
-        player_.update(*world_, camera_.yaw(), fwd, str, vert, dt);
-        camera_.setEyePosition(player_.eyeX(), player_.eyeY(), player_.eyeZ());
-    }
-
-    // Raycast DDA daripada mata kamera untuk kesan blok disasar tanda +
-    float lookX = 0.0f, lookY = 0.0f, lookZ = -1.0f;
-    camera_.getLookVector(lookX, lookY, lookZ);
-    RaycastHit hit = Raycast::cast(
-        *world_,
-        camera_.x(), camera_.y(), camera_.z(),
-        lookX, lookY, lookZ,
-        5.5f
-    );
-
-    bool worldEdited = false;
-    if (breakReqs > 0) {
-        if (handleBlockBreak(hit)) {
-            worldEdited = true;
-            hit = Raycast::cast(
-                *world_,
-                camera_.x(), camera_.y(), camera_.z(),
-                lookX, lookY, lookZ,
-                5.5f
-            );
-        }
-    }
-    if (placeReqs > 0) {
-        const uint8_t chosen = static_cast<uint8_t>(selectedBlockId_.load());
-        if (handleBlockPlace(hit, chosen)) {
-            worldEdited = true;
-            hit = Raycast::cast(
-                *world_,
-                camera_.x(), camera_.y(), camera_.z(),
-                lookX, lookY, lookZ,
-                5.5f
-            );
-        }
-    }
-
-    // Jika blok baru diubah, bina semula mesh chunk terjejas (+ jiran sempadan) serta-merta
-    if (worldEdited) {
-        world_->rebuildImmediateBudget(
-            player_.x(),
-            player_.z(),
-            5,
-            [this](const ChunkMeshData& mesh) {
-                renderer_->uploadChunkMesh(mesh);
+        if (menuOrbit_.load()) {
+            // Kamera berpusing perlahan melihat landskap & pondok semasa di Menu Utama
+            orbitAngle_ += dt * 0.14f;
+            const float centerX = 2.5f;
+            const float centerZ = 2.5f;
+            const float radius = 17.5f;
+            const float camX = centerX + std::sin(orbitAngle_) * radius;
+            const float camZ = centerZ + std::cos(orbitAngle_) * radius;
+            const float baseY = static_cast<float>(world_->surfaceHeightAt(2, 2));
+            const float camY = baseY + 10.5f;
+            const float yawToCenter = std::atan2(centerX - camX, -(centerZ - camZ));
+            camera_.setPosition(camX, camY, camZ, yawToCenter, -0.34f);
+            breakReqs = 0;
+            placeReqs = 0;
+        } else {
+            if (dYaw != 0.0f || dPitch != 0.0f) {
+                camera_.addLookDelta(dYaw, dPitch);
             }
-        );
+            const bool wantFly = creativeMode_.load() && desiredFlying_.load();
+            if (player_.isFlying() != wantFly) {
+                player_.setFlying(wantFly);
+            }
+            player_.update(*world_, camera_.yaw(), fwd, str, vert, dt);
+            camera_.setEyePosition(player_.eyeX(), player_.eyeY(), player_.eyeZ());
+        }
     }
 
+    RaycastHit hit{};
+    if (!menuOrbit_.load()) {
+        float lookX = 0.0f, lookY = 0.0f, lookZ = -1.0f;
+        camera_.getLookVector(lookX, lookY, lookZ);
+        hit = Raycast::cast(
+            *world_,
+            camera_.x(), camera_.y(), camera_.z(),
+            lookX, lookY, lookZ,
+            5.5f
+        );
+
+        bool worldEdited = false;
+        if (breakReqs > 0) {
+            if (handleBlockBreak(hit)) {
+                worldEdited = true;
+                hit = Raycast::cast(
+                    *world_,
+                    camera_.x(), camera_.y(), camera_.z(),
+                    lookX, lookY, lookZ,
+                    5.5f
+                );
+            }
+        }
+        if (placeReqs > 0) {
+            const uint8_t chosen = static_cast<uint8_t>(selectedBlockId_.load());
+            if (handleBlockPlace(hit, chosen)) {
+                worldEdited = true;
+                hit = Raycast::cast(
+                    *world_,
+                    camera_.x(), camera_.y(), camera_.z(),
+                    lookX, lookY, lookZ,
+                    5.5f
+                );
+            }
+        }
+
+        if (worldEdited) {
+            world_->rebuildImmediateBudget(
+                player_.x(),
+                player_.z(),
+                5,
+                [this](const ChunkMeshData& mesh) {
+                    renderer_->uploadChunkMesh(mesh);
+                }
+            );
+        }
+    }
+
+    const float streamX = menuOrbit_.load() ? 2.5f : player_.x();
+    const float streamZ = menuOrbit_.load() ? 2.5f : player_.z();
     world_->updateStreaming(
-        player_.x(),
-        player_.z(),
+        streamX,
+        streamZ,
         [this](const ChunkMeshData& mesh) {
             renderer_->uploadChunkMesh(mesh);
         },
@@ -280,7 +407,7 @@ void Engine::onDrawFrame() {
     );
 
     TargetSelection sel{};
-    if (hit.hit) {
+    if (!menuOrbit_.load() && hit.hit) {
         sel.active = true;
         sel.bx = hit.bx;
         sel.by = hit.by;
@@ -291,15 +418,15 @@ void Engine::onDrawFrame() {
         elapsedSec_ += dt;
         const int tm = timeMode_.load();
         if (tm == 0) {
-            constexpr float kCycleDurationSec = 240.0f; // 4 minit penuh siang-malam
+            constexpr float kCycleDurationSec = 240.0f;
             timeOfDay_ += dt / kCycleDurationSec;
             if (timeOfDay_ >= 1.0f) timeOfDay_ -= 1.0f;
         } else if (tm == 1) {
-            timeOfDay_ = 0.25f; // Tengah hari cerah
+            timeOfDay_ = 0.25f;
         } else if (tm == 2) {
-            timeOfDay_ = 0.49f; // Senja jingga
+            timeOfDay_ = 0.49f;
         } else {
-            timeOfDay_ = 0.75f; // Tengah malam (uji obor & glowstone)
+            timeOfDay_ = 0.75f;
         }
     }
 
@@ -316,20 +443,20 @@ void Engine::onDrawFrame() {
         fpsAccumSec_ = 0.0f;
         fpsFrames_ = 0;
 
-        const char* modeLabel = player_.isFlying()
+        const char* gmLabel = creativeMode_.load() ? "Creative" : "Survival";
+        const char* moveLabel = player_.isFlying()
             ? "Terbang"
             : (player_.isInWater() ? "Berenang" : "Jalan");
 
-        char posBuf[80];
+        char posBuf[96];
         std::snprintf(
-            posBuf, sizeof(posBuf), "XYZ: %.1f, %.1f, %.1f (%s)",
-            player_.x(), player_.y(), player_.z(), modeLabel
+            posBuf, sizeof(posBuf), "XYZ: %.1f, %.1f, %.1f (%s | %s)",
+            player_.x(), player_.y(), player_.z(), gmLabel, moveLabel
         );
 
         const RenderStats rs = renderer_->lastStats();
         const float ramMb = static_cast<float>(world_->activeChunkCount() * (kChunkTotalBytes / 1024)) / 1024.0f;
         const char* targetName = hit.hit ? BlockRegistry::get(hit.blockId).name : "-";
-        // Tukar timeOfDay (0.0=06:00, 0.25=12:00, 0.50=18:00, 0.75=00:00) ke jam HH:MM
         int totalMin = static_cast<int>(timeOfDay_ * 1440.0f + 360.0f) % 1440;
         int hh = totalMin / 60;
         int mm = totalMin % 60;

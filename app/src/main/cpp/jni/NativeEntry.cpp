@@ -3,6 +3,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <vector>
 
 #include "core/Engine.h"
 
@@ -116,6 +117,40 @@ Java_com_muz_kraftmini_NativeBridge_nativeSetRenderDistance(JNIEnv*, jobject, ji
     }
 }
 
+JNIEXPORT void JNICALL
+Java_com_muz_kraftmini_NativeBridge_nativeSetMenuOrbitMode(JNIEnv*, jobject, jboolean orbitActive) {
+    if (auto eng = getEngine()) {
+        eng->setMenuOrbitMode(orbitActive == JNI_TRUE);
+    }
+}
+
+JNIEXPORT void JNICALL
+Java_com_muz_kraftmini_NativeBridge_nativeSetCreativeMode(JNIEnv*, jobject, jboolean creative) {
+    if (auto eng = getEngine()) {
+        eng->setCreativeMode(creative == JNI_TRUE);
+    }
+}
+
+JNIEXPORT void JNICALL
+Java_com_muz_kraftmini_NativeBridge_nativeRequestNewWorld(
+    JNIEnv*, jobject, jint seed, jboolean flatWorld, jboolean creativeMode
+) {
+    if (auto eng = getEngine()) {
+        eng->requestNewWorld(
+            static_cast<uint32_t>(seed),
+            flatWorld == JNI_TRUE,
+            creativeMode == JNI_TRUE
+        );
+    }
+}
+
+JNIEXPORT void JNICALL
+Java_com_muz_kraftmini_NativeBridge_nativeSetTimeMode(JNIEnv*, jobject, jint mode) {
+    if (auto eng = getEngine()) {
+        eng->setTimeMode(mode);
+    }
+}
+
 JNIEXPORT jboolean JNICALL
 Java_com_muz_kraftmini_NativeBridge_nativeToggleFlyMode(JNIEnv*, jobject) {
     auto eng = getEngine();
@@ -153,6 +188,19 @@ JNIEXPORT jint JNICALL
 Java_com_muz_kraftmini_NativeBridge_nativeCycleTimeMode(JNIEnv*, jobject) {
     auto eng = getEngine();
     return eng ? static_cast<jint>(eng->cycleTimeMode()) : 0;
+}
+
+JNIEXPORT jintArray JNICALL
+Java_com_muz_kraftmini_NativeBridge_nativeDrainBlockEvents(JNIEnv* env, jobject) {
+    auto eng = getEngine();
+    if (!eng) return nullptr;
+    const std::vector<int> evs = eng->drainBlockEvents();
+    if (evs.empty()) return nullptr;
+
+    jintArray arr = env->NewIntArray(static_cast<jsize>(evs.size()));
+    if (!arr) return nullptr;
+    env->SetIntArrayRegion(arr, 0, static_cast<jsize>(evs.size()), reinterpret_cast<const jint*>(evs.data()));
+    return arr;
 }
 
 JNIEXPORT jstring JNICALL

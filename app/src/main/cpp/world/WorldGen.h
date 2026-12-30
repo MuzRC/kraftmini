@@ -8,9 +8,10 @@ namespace km {
 
 class WorldGen {
 public:
-    explicit WorldGen(uint32_t seed = 20260401u);
+    explicit WorldGen(uint32_t seed = 20260401u, bool flatWorld = false);
 
     uint32_t seed() const { return seed_; }
+    bool isFlatWorld() const { return flatWorld_; }
     static constexpr int kSeaLevel = 26;
 
     // 100% thread-safe (const / tiada keadaan boleh ubah): selamat dipanggil dari worker thread
@@ -35,10 +36,12 @@ private:
     BiomeType biomeAt(int wx, int wz, float& outHeat, float& outMoisture) const;
     bool isCaveAt(int wx, int wy, int wz) const;
 
+    void generateFlatChunk(Chunk& chunk) const;
     void stampTreesForChunk(Chunk& chunk) const;
     void stampSpawnCottageIfOverlaps(Chunk& chunk) const;
 
     uint32_t seed_;
+    bool flatWorld_ = false;
 };
 
 } // namespace km
