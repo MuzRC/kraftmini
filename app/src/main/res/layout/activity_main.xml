@@ -151,154 +151,14 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- D-Pad kiri bawah (lutsinar nipis supaya dunia 3D kekal luas) -->
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="bottom|start"
-            android:layout_marginStart="12dp"
-            android:layout_marginBottom="12dp"
-            android:gravity="center"
-            android:orientation="vertical">
-
-            <Button
-                android:id="@+id/btnMoveForward"
-                android:layout_width="52dp"
-                android:layout_height="52dp"
-                android:background="@drawable/bg_control_btn"
-                android:stateListAnimator="@null"
-                android:text="▲"
-                android:textColor="#E6F8FAFC"
-                android:textSize="18sp" />
-
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:layout_marginBottom="4dp"
-                android:gravity="center"
-                android:orientation="horizontal">
-
-                <Button
-                    android:id="@+id/btnMoveLeft"
-                    android:layout_width="52dp"
-                    android:layout_height="52dp"
-                    android:background="@drawable/bg_control_btn"
-                    android:stateListAnimator="@null"
-                    android:text="◀"
-                    android:textColor="#E6F8FAFC"
-                    android:textSize="18sp" />
-
-                <View
-                    android:id="@+id/dpadCenterGap"
-                    android:layout_width="46dp"
-                    android:layout_height="46dp" />
-
-                <Button
-                    android:id="@+id/btnMoveRight"
-                    android:layout_width="52dp"
-                    android:layout_height="52dp"
-                    android:background="@drawable/bg_control_btn"
-                    android:stateListAnimator="@null"
-                    android:text="▶"
-                    android:textColor="#E6F8FAFC"
-                    android:textSize="18sp" />
-            </LinearLayout>
-
-            <Button
-                android:id="@+id/btnMoveBack"
-                android:layout_width="52dp"
-                android:layout_height="52dp"
-                android:background="@drawable/bg_control_btn"
-                android:stateListAnimator="@null"
-                android:text="▼"
-                android:textColor="#E6F8FAFC"
-                android:textSize="18sp" />
-        </LinearLayout>
-
-        <!-- Kawalan kanan bawah: PECAH, LETAK + LOMPAT/NAIK & TURUN -->
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="bottom|end"
-            android:layout_marginEnd="12dp"
-            android:layout_marginBottom="12dp"
-            android:gravity="bottom|end"
-            android:orientation="vertical">
-
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
-                android:orientation="horizontal">
-
-                <Button
-                    android:id="@+id/btnBreakBlock"
-                    android:layout_width="60dp"
-                    android:layout_height="50dp"
-                    android:layout_marginEnd="6dp"
-                    android:background="@drawable/bg_action_break"
-                    android:stateListAnimator="@null"
-                    android:text="PECAH"
-                    android:textAllCaps="false"
-                    android:textColor="#FFFECACA"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
-
-                <Button
-                    android:id="@+id/btnPlaceBlock"
-                    android:layout_width="60dp"
-                    android:layout_height="50dp"
-                    android:background="@drawable/bg_action_place"
-                    android:stateListAnimator="@null"
-                    android:text="LETAK"
-                    android:textAllCaps="false"
-                    android:textColor="#FFD1FAE5"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal">
-
-                <Button
-                    android:id="@+id/btnFlyDown"
-                    android:layout_width="60dp"
-                    android:layout_height="56dp"
-                    android:layout_marginEnd="6dp"
-                    android:background="@drawable/bg_control_btn"
-                    android:stateListAnimator="@null"
-                    android:text="TURUN"
-                    android:textAllCaps="false"
-                    android:textColor="#FFE2E8F0"
-                    android:textSize="11sp"
-                    android:textStyle="bold"
-                    android:visibility="gone" />
-
-                <Button
-                    android:id="@+id/btnFlyUp"
-                    android:layout_width="68dp"
-                    android:layout_height="56dp"
-                    android:background="@drawable/bg_control_btn"
-                    android:stateListAnimator="@null"
-                    android:text="LOMPAT"
-                    android:textAllCaps="false"
-                    android:textColor="#FFF8FAFC"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-        </LinearLayout>
-
-        <!-- Dok terapung Hotbar 9 slot + butang Beg (...) di bawah tengah -->
+        <!-- Dok terapung Hotbar 9 slot + butang Beg (...) di bawah tengah (diletak dahulu supaya kawalan kiri/kanan sentiasa di lapisan atas) -->
         <LinearLayout
             android:id="@+id/hotbarBottomBox"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom|center_horizontal"
-            android:layout_marginStart="168dp"
-            android:layout_marginEnd="152dp"
+            android:layout_marginStart="156dp"
+            android:layout_marginEnd="156dp"
             android:layout_marginBottom="8dp"
             android:gravity="center_horizontal"
             android:orientation="vertical">
@@ -358,6 +218,174 @@
                     android:stateListAnimator="@null"
                     android:text="•••"
                     android:textColor="#FFFBBF24"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Kawalan kiri bawah: Boleh tukar antara Joystick 360° dan D-Pad Leret dalam Tetapan -->
+        <FrameLayout
+            android:id="@+id/leftControlsBox"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|start"
+            android:layout_marginStart="14dp"
+            android:layout_marginBottom="14dp">
+
+            <!-- Gaya 0: Joystick Analog 360° -->
+            <com.muz.kraftmini.ui.VirtualJoystickView
+                android:id="@+id/virtualJoystickView"
+                android:layout_width="136dp"
+                android:layout_height="136dp"
+                android:layout_gravity="center" />
+
+            <!-- Gaya 1: D-Pad Leret (satu zon sentuh bersepadu, menyokong leret & jalan serong) -->
+            <LinearLayout
+                android:id="@+id/dpadContainer"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:background="@drawable/bg_dpad_base"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:padding="6dp"
+                android:visibility="gone">
+
+                <Button
+                    android:id="@+id/btnMoveForward"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="@drawable/bg_control_btn"
+                    android:clickable="false"
+                    android:focusable="false"
+                    android:stateListAnimator="@null"
+                    android:text="▲"
+                    android:textColor="#E6F8FAFC"
+                    android:textSize="17sp" />
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:layout_marginBottom="2dp"
+                    android:gravity="center"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btnMoveLeft"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:background="@drawable/bg_control_btn"
+                        android:clickable="false"
+                        android:focusable="false"
+                        android:stateListAnimator="@null"
+                        android:text="◀"
+                        android:textColor="#E6F8FAFC"
+                        android:textSize="17sp" />
+
+                    <View
+                        android:id="@+id/dpadCenterGap"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp" />
+
+                    <Button
+                        android:id="@+id/btnMoveRight"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:background="@drawable/bg_control_btn"
+                        android:clickable="false"
+                        android:focusable="false"
+                        android:stateListAnimator="@null"
+                        android:text="▶"
+                        android:textColor="#E6F8FAFC"
+                        android:textSize="17sp" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/btnMoveBack"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="@drawable/bg_control_btn"
+                    android:clickable="false"
+                    android:focusable="false"
+                    android:stateListAnimator="@null"
+                    android:text="▼"
+                    android:textColor="#E6F8FAFC"
+                    android:textSize="17sp" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <!-- Kawalan kanan bawah ergonomik: PECAH & LETAK sebaris, LOMPAT lebar di bawah (atau TURUN + NAIK bila terbang) -->
+        <LinearLayout
+            android:id="@+id/rightControlsBox"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|end"
+            android:layout_marginEnd="14dp"
+            android:layout_marginBottom="14dp"
+            android:gravity="bottom|end"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="8dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnBreakBlock"
+                    android:layout_width="64dp"
+                    android:layout_height="52dp"
+                    android:layout_marginEnd="8dp"
+                    android:background="@drawable/bg_action_break"
+                    android:stateListAnimator="@null"
+                    android:text="PECAH"
+                    android:textAllCaps="false"
+                    android:textColor="#FFFECACA"
+                    android:textSize="11.5sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/btnPlaceBlock"
+                    android:layout_width="64dp"
+                    android:layout_height="52dp"
+                    android:background="@drawable/bg_action_place"
+                    android:stateListAnimator="@null"
+                    android:text="LETAK"
+                    android:textAllCaps="false"
+                    android:textColor="#FFD1FAE5"
+                    android:textSize="11.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnFlyDown"
+                    android:layout_width="64dp"
+                    android:layout_height="52dp"
+                    android:layout_marginEnd="8dp"
+                    android:background="@drawable/bg_control_btn"
+                    android:stateListAnimator="@null"
+                    android:text="TURUN"
+                    android:textAllCaps="false"
+                    android:textColor="#FFE2E8F0"
+                    android:textSize="11.5sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+
+                <Button
+                    android:id="@+id/btnFlyUp"
+                    android:layout_width="136dp"
+                    android:layout_height="52dp"
+                    android:background="@drawable/bg_jump_btn"
+                    android:stateListAnimator="@null"
+                    android:text="LOMPAT"
+                    android:textAllCaps="false"
+                    android:textColor="#FFE0F2FE"
                     android:textSize="12sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -991,6 +1019,37 @@
                         android:textColor="#FFFCD34D"
                         android:textSize="12sp"
                         android:textStyle="bold" />
+
+                    <Button
+                        android:id="@+id/btnSetControlStyle"
+                        android:layout_width="match_parent"
+                        android:layout_height="38dp"
+                        android:layout_marginBottom="6dp"
+                        android:background="@drawable/bg_list_item"
+                        android:gravity="center_vertical|start"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="14dp"
+                        android:stateListAnimator="@null"
+                        android:text="Gaya Kawalan: Joystick 360°"
+                        android:textAllCaps="false"
+                        android:textColor="#FF6EE7B7"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <Button
+                        android:id="@+id/btnSetTouchWorldEdit"
+                        android:layout_width="match_parent"
+                        android:layout_height="38dp"
+                        android:layout_marginBottom="6dp"
+                        android:background="@drawable/bg_list_item"
+                        android:gravity="center_vertical|start"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="14dp"
+                        android:stateListAnimator="@null"
+                        android:text="Sentuh Skrin 3D: Kamera Sahaja"
+                        android:textAllCaps="false"
+                        android:textColor="#FF38BDF8"
+                        android:textSize="12sp" />
 
                     <Button
                         android:id="@+id/btnSetControlSize"

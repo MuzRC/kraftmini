@@ -35,6 +35,7 @@ class VoxelSurfaceView @JvmOverloads constructor(
     var feedbackListener: GameFeedbackListener? = null
     @Volatile var inputEnabled: Boolean = false
     @Volatile var statsEnabled: Boolean = true
+    @Volatile var touchWorldEditEnabled: Boolean = false
     var lookSensitivity: Float = 0.0042f
 
     private val uiHandler = Handler(Looper.getMainLooper())
@@ -51,7 +52,7 @@ class VoxelSurfaceView @JvmOverloads constructor(
 
     private val repeatBreakRunnable = object : Runnable {
         override fun run() {
-            if (inputEnabled && lookPointerId != MotionEvent.INVALID_POINTER_ID && !hasDragged) {
+            if (inputEnabled && touchWorldEditEnabled && lookPointerId != MotionEvent.INVALID_POINTER_ID && !hasDragged) {
                 longPressTriggered = true
                 NativeBridge.nativeBreakTargetBlock()
                 uiHandler.postDelayed(this, 260L)
@@ -108,7 +109,9 @@ class VoxelSurfaceView @JvmOverloads constructor(
                     longPressTriggered = false
 
                     uiHandler.removeCallbacks(repeatBreakRunnable)
-                    uiHandler.postDelayed(repeatBreakRunnable, 340L)
+                    if (touchWorldEditEnabled) {
+                        uiHandler.postDelayed(repeatBreakRunnable, 340L)
+                    }
                 }
             }
             MotionEvent.ACTION_MOVE -> {
@@ -141,7 +144,7 @@ class VoxelSurfaceView @JvmOverloads constructor(
                 if (event.getPointerId(idx) == lookPointerId) {
                     uiHandler.removeCallbacks(repeatBreakRunnable)
                     val elapsed = SystemClock.uptimeMillis() - downTimeMs
-                    if (!hasDragged && !longPressTriggered && elapsed < 260L) {
+                    if (touchWorldEditEnabled && !hasDragged && !longPressTriggered && elapsed < 260L) {
                         NativeBridge.nativePlaceTargetBlock()
                     }
                     lookPointerId = MotionEvent.INVALID_POINTER_ID

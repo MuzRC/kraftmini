@@ -35,7 +35,11 @@ import com.muz.kraftmini.gameplay.InventoryManager
 import com.muz.kraftmini.storage.WorldMetadata
 import com.muz.kraftmini.storage.WorldStorageManager
 import com.muz.kraftmini.ui.InventoryDialog
+import com.muz.kraftmini.ui.VirtualJoystickView
 import com.muz.kraftmini.ui.VitalsBarView
+import kotlin.math.atan2
+import kotlin.math.hypot
+import kotlin.math.min
 import com.muz.kraftmini.updater.ApkInstaller
 import com.muz.kraftmini.updater.ReleaseInfo
 import com.muz.kraftmini.updater.UpdateBus
@@ -55,11 +59,11 @@ class MainActivity : AppCompatActivity() {
     )
 
     private data class ControlSizeSpec(
+        val joyDp: Int,
         val dpadDp: Int,
         val gapDp: Int,
         val actW: Int,
         val actH: Int,
-        val jumpW: Int,
         val jumpH: Int,
         val marginL: Int,
         val marginR: Int,
@@ -80,6 +84,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnTimeCycle: Button
     private lateinit var btnFlyToggle: Button
     private lateinit var btnPauseGame: Button
+    private lateinit var virtualJoystickView: VirtualJoystickView
+    private lateinit var dpadContainer: LinearLayout
     private lateinit var btnMoveForward: Button
     private lateinit var btnMoveBack: Button
     private lateinit var btnMoveLeft: Button
@@ -116,6 +122,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnPauseSwitchMode: Button
     private lateinit var btnSetRenderDist: Button
     private lateinit var btnSetFpsCap: Button
+    private lateinit var btnSetControlStyle: Button
+    private lateinit var btnSetTouchWorldEdit: Button
     private lateinit var btnSetControlSize: Button
     private lateinit var btnSetSensitivity: Button
     private lateinit var btnSetTimeMode: Button
@@ -148,6 +156,8 @@ class MainActivity : AppCompatActivity() {
     private var newWorldSeed = 20260401
     private var currentRenderDist = 4
     private var currentTargetFps = 60
+    private var currentControlStyle = 0 // 0=Joystick 360°, 1=D-Pad Leret
+    private var touchWorldEditEnabled = false // false=Kamera Sahaja, true=Kamera + Bina
     private var currentControlSize = 1 // 0=Kecil, 1=Sederhana, 2=Besar
     private var currentSensLevel = 1
     private var currentTimeMode = 0
@@ -155,13 +165,17 @@ class MainActivity : AppCompatActivity() {
     private var peacefulMode = true
     private var soundEnabled = true
 
-    // Status kawalan sentuh
+    // Status kawalan sentuh (Joystick analog + D-Pad Leret + lompat/terbang)
+    private var joyForward = 0f
+    private var joyStrafe = 0f
+    private var dpadPointerId = MotionEvent.INVALID_POINTER_ID
     private var holdForward = false
     private var holdBack = false
     private var holdLeft = false
     private var holdRight = false
     private var holdUp = false
     private var holdDown = false
+    private var isFlyUiActive = false
     private var lastJumpTapMs = 0L
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -170,6 +184,15 @@ class MainActivity : AppCompatActivity() {
         override fun run() {
             if (breakButtonHeld && inGame) {
                 NativeBridge.nativeBreakTargetBlock()
+                mainHandler.postDelayed(this, 240L)
+            }
+        }
+    }
+    private var placeButtonHeld = false
+    private val placeButtonRepeater = object : Runnable {
+        override fun run() {
+            if (placeButtonHeld && inGame) {
+                NativeBridge.nativePlaceTargetBlock()
                 mainHandler.postDelayed(this, 240L)
             }
         }
@@ -217,6 +240,8 @@ class MainActivity : AppCompatActivity() {
 
         applyRenderDistance(currentRenderDist, savePref = false)
         applyTargetFps(currentTargetFps, savePref = false)
+        applyControlStyle(currentControlStyle, savePref = false)
+        applyTouchWorldEdit(touchWorldEditEnabled, savePref = false)
         applyControlSize(currentControlSize, savePref = false)
         applySensitivity(currentSensLevel, savePref = false)
         applyTimeModeUi(currentTimeMode)
@@ -235,6 +260,8 @@ class MainActivity : AppCompatActivity() {
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         currentRenderDist = prefs.getInt(KEY_RD, 4).coerceIn(3, 6)
         currentTargetFps = prefs.getInt(KEY_FPS_CAP, 60)
+        currentControlStyle = prefs.getInt(KEY_CTRL_STYLE, 0).coerceIn(0, 1)
+        touchWorldEditEnabled = prefs.getBoolean(KEY_TOUCH_WORLD_EDIT, false)
         currentControlSize = prefs.getInt(KEY_CTRL_SIZE, 1).coerceIn(0, 2)
         currentSensLevel = prefs.getInt(KEY_SENS, 1).coerceIn(0, 2)
         showDebugHud = prefs.getBoolean(KEY_DEBUG_HUD, true)
@@ -246,6 +273,8 @@ class MainActivity : AppCompatActivity() {
         getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
             .putInt(KEY_RD, currentRenderDist)
             .putInt(KEY_FPS_CAP, currentTargetFps)
+            .putInt(KEY_CTRL_STYLE, currentControlStyle)
+            .putBoolean(KEY_TOUCH_WORLD_EDIT, touchWorldEditEnabled)
             .putInt(KEY_CTRL_SIZE, currentControlSize)
             .putInt(KEY_SENS, currentSensLevel)
             .putBoolean(KEY_DEBUG_HUD, showDebugHud)
@@ -268,6 +297,8 @@ class MainActivity : AppCompatActivity() {
         btnTimeCycle = findViewById(R.id.btnTimeCycle)
         btnFlyToggle = findViewById(R.id.btnFlyToggle)
         btnPauseGame = findViewById(R.id.btnPauseGame)
+        virtualJoystickView = findViewById(R.id.virtualJoystickView)
+        dpadContainer = findViewById(R.id.dpadContainer)
         btnMoveForward = findViewById(R.id.btnMoveForward)
         btnMoveBack = findViewById(R.id.btnMoveBack)
         btnMoveLeft = findViewById(R.id.btnMoveLeft)
@@ -302,6 +333,8 @@ class MainActivity : AppCompatActivity() {
         btnPauseSwitchMode = findViewById(R.id.btnPauseSwitchMode)
         btnSetRenderDist = findViewById(R.id.btnSetRenderDist)
         btnSetFpsCap = findViewById(R.id.btnSetFpsCap)
+        btnSetControlStyle = findViewById(R.id.btnSetControlStyle)
+        btnSetTouchWorldEdit = findViewById(R.id.btnSetTouchWorldEdit)
         btnSetControlSize = findViewById(R.id.btnSetControlSize)
         btnSetSensitivity = findViewById(R.id.btnSetSensitivity)
         btnSetTimeMode = findViewById(R.id.btnSetTimeMode)
@@ -491,6 +524,12 @@ class MainActivity : AppCompatActivity() {
                 else -> 60
             }
             applyTargetFps(nextFps, savePref = true)
+        }
+        btnSetControlStyle.setOnClickListener {
+            applyControlStyle((currentControlStyle + 1) % 2, savePref = true)
+        }
+        btnSetTouchWorldEdit.setOnClickListener {
+            applyTouchWorldEdit(!touchWorldEditEnabled, savePref = true)
         }
         btnSetControlSize.setOnClickListener {
             applyControlSize((currentControlSize + 1) % 3, savePref = true)
@@ -929,13 +968,31 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun syncFlyUi(flying: Boolean) {
+        isFlyUiActive = flying
         btnFlyToggle.text = if (flying) "Terbang" else "Jalan"
         btnFlyUp.text = if (flying) "NAIK" else "LOMPAT"
         btnFlyDown.visibility = if (flying) View.VISIBLE else View.GONE
+        updateJumpButtonWidth()
         if (!flying && holdDown) {
             holdDown = false
             pushMoveInputToNative()
         }
+    }
+
+    private fun currentControlSpec(): ControlSizeSpec = when (currentControlSize) {
+        0 -> ControlSizeSpec(116, 42, 18, 56, 46, 46, 134, 140, "Kecil")
+        2 -> ControlSizeSpec(156, 54, 26, 72, 58, 58, 178, 172, "Besar")
+        else -> ControlSizeSpec(136, 48, 22, 64, 52, 52, 156, 156, "Sederhana")
+    }
+
+    private fun updateJumpButtonWidth() {
+        val d = resources.displayMetrics.density
+        val spec = currentControlSpec()
+        val targetW = if (isFlyUiActive) spec.actW else (spec.actW * 2 + 8)
+        val lp = btnFlyUp.layoutParams ?: return
+        lp.width = (targetW * d).toInt()
+        lp.height = (spec.jumpH * d).toInt()
+        btnFlyUp.layoutParams = lp
     }
 
     private fun applyRenderDistance(rd: Int, savePref: Boolean) {
@@ -987,16 +1044,37 @@ class MainActivity : AppCompatActivity() {
         if (savePref) saveAppPreferences()
     }
 
+    private fun applyControlStyle(style: Int, savePref: Boolean) {
+        currentControlStyle = style.coerceIn(0, 1)
+        clearAllMoveInputs()
+        val useJoystick = (currentControlStyle == 0)
+        virtualJoystickView.visibility = if (useJoystick) View.VISIBLE else View.GONE
+        dpadContainer.visibility = if (useJoystick) View.GONE else View.VISIBLE
+        btnSetControlStyle.text = if (useJoystick) {
+            "Gaya Kawalan: Joystick 360°"
+        } else {
+            "Gaya Kawalan: D-Pad Leret"
+        }
+        if (savePref) saveAppPreferences()
+    }
+
+    private fun applyTouchWorldEdit(enabled: Boolean, savePref: Boolean) {
+        touchWorldEditEnabled = enabled
+        surfaceView.touchWorldEditEnabled = enabled
+        btnSetTouchWorldEdit.text = if (enabled) {
+            "Sentuh Skrin 3D: Kamera + Bina"
+        } else {
+            "Sentuh Skrin 3D: Kamera Sahaja"
+        }
+        if (savePref) saveAppPreferences()
+    }
+
     private fun applyControlSize(level: Int, savePref: Boolean) {
         currentControlSize = level.coerceIn(0, 2)
         val d = resources.displayMetrics.density
         fun dp(v: Int): Int = (v * d).toInt()
 
-        val spec = when (currentControlSize) {
-            0 -> ControlSizeSpec(44, 38, 52, 44, 58, 48, 146, 132, "Kecil")
-            2 -> ControlSizeSpec(60, 52, 68, 56, 76, 62, 192, 174, "Besar")
-            else -> ControlSizeSpec(52, 46, 60, 50, 68, 56, 168, 152, "Sederhana")
-        }
+        val spec = currentControlSpec()
 
         fun resize(v: View, wDp: Int, hDp: Int) {
             val lp = v.layoutParams ?: return
@@ -1005,6 +1083,7 @@ class MainActivity : AppCompatActivity() {
             v.layoutParams = lp
         }
 
+        resize(virtualJoystickView, spec.joyDp, spec.joyDp)
         resize(btnMoveForward, spec.dpadDp, spec.dpadDp)
         resize(btnMoveBack, spec.dpadDp, spec.dpadDp)
         resize(btnMoveLeft, spec.dpadDp, spec.dpadDp)
@@ -1012,8 +1091,8 @@ class MainActivity : AppCompatActivity() {
         resize(dpadCenterGap, spec.gapDp, spec.gapDp)
         resize(btnBreakBlock, spec.actW, spec.actH)
         resize(btnPlaceBlock, spec.actW, spec.actH)
-        resize(btnFlyUp, spec.jumpW, spec.jumpH)
         resize(btnFlyDown, spec.actW, spec.jumpH)
+        updateJumpButtonWidth()
 
         (hotbarBottomBox.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
             lp.marginStart = dp(spec.marginL)
@@ -1090,6 +1169,7 @@ class MainActivity : AppCompatActivity() {
         btnBreakBlock.setOnTouchListener { view, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    view.parent?.requestDisallowInterceptTouchEvent(true)
                     view.isPressed = true
                     breakButtonHeld = true
                     NativeBridge.nativeBreakTargetBlock()
@@ -1107,22 +1187,80 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        btnPlaceBlock.setOnClickListener {
-            NativeBridge.nativePlaceTargetBlock()
+        // Sentuhan segera ACTION_DOWN + tahan untuk ulang letak (serasi multi-sentuh)
+        btnPlaceBlock.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    view.parent?.requestDisallowInterceptTouchEvent(true)
+                    view.isPressed = true
+                    placeButtonHeld = true
+                    NativeBridge.nativePlaceTargetBlock()
+                    mainHandler.removeCallbacks(placeButtonRepeater)
+                    mainHandler.postDelayed(placeButtonRepeater, 280L)
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    view.isPressed = false
+                    placeButtonHeld = false
+                    mainHandler.removeCallbacks(placeButtonRepeater)
+                    true
+                }
+                else -> true
+            }
         }
     }
 
     @SuppressLint("ClickableViewAccessibility")
     private fun setupMovementControls() {
-        bindHoldButton(btnMoveForward) { holdForward = it }
-        bindHoldButton(btnMoveBack) { holdBack = it }
-        bindHoldButton(btnMoveLeft) { holdLeft = it }
-        bindHoldButton(btnMoveRight) { holdRight = it }
+        // Gaya 0: Virtual Joystick 360°
+        virtualJoystickView.onMoveListener = { fwd, str ->
+            joyForward = fwd
+            joyStrafe = str
+            pushMoveInputToNative()
+        }
+
+        // Gaya 1: D-Pad Leret bersepadu (boleh leret jari & jalan serong 8 arah)
+        dpadContainer.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                    if (dpadPointerId == MotionEvent.INVALID_POINTER_ID) {
+                        val idx = event.actionIndex
+                        dpadPointerId = event.getPointerId(idx)
+                        view.parent?.requestDisallowInterceptTouchEvent(true)
+                        updateSlideDpadFromPointer(view, event.getX(idx), event.getY(idx))
+                    }
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (dpadPointerId != MotionEvent.INVALID_POINTER_ID) {
+                        val idx = event.findPointerIndex(dpadPointerId)
+                        if (idx != -1) {
+                            updateSlideDpadFromPointer(view, event.getX(idx), event.getY(idx))
+                        }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+                    val idx = event.actionIndex
+                    if (event.getPointerId(idx) == dpadPointerId) {
+                        resetSlideDpad()
+                    }
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    resetSlideDpad()
+                    true
+                }
+                else -> true
+            }
+        }
+
         bindHoldButton(btnFlyDown) { holdDown = it }
 
         btnFlyUp.setOnTouchListener { view, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    view.parent?.requestDisallowInterceptTouchEvent(true)
                     view.isPressed = true
                     if (inventory.isCreative) {
                         val now = SystemClock.uptimeMillis()
@@ -1148,11 +1286,56 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun updateSlideDpadFromPointer(container: View, x: Float, y: Float) {
+        val cx = container.width * 0.5f
+        val cy = container.height * 0.5f
+        val dx = x - cx
+        val dy = y - cy
+        val dist = hypot(dx.toDouble(), dy.toDouble()).toFloat()
+        val deadzone = min(container.width, container.height) * 0.12f
+
+        if (dist < deadzone) {
+            setDpadDirections(fwd = false, back = false, left = false, right = false)
+            return
+        }
+
+        // 0°=kanan, 90°=depan, 180°/-180°=kiri, -90°=belakang (sektor 8 arah)
+        val angleDeg = Math.toDegrees(atan2((-dy).toDouble(), dx.toDouble()))
+        val fwd = angleDeg in 22.5..157.5
+        val back = angleDeg in -157.5..-22.5
+        val right = angleDeg in -67.5..67.5
+        val left = angleDeg >= 112.5 || angleDeg <= -112.5
+        setDpadDirections(fwd = fwd, back = back, left = left, right = right)
+    }
+
+    private fun setDpadDirections(fwd: Boolean, back: Boolean, left: Boolean, right: Boolean) {
+        val changed = (holdForward != fwd || holdBack != back || holdLeft != left || holdRight != right)
+        holdForward = fwd
+        holdBack = back
+        holdLeft = left
+        holdRight = right
+
+        btnMoveForward.isPressed = fwd
+        btnMoveBack.isPressed = back
+        btnMoveLeft.isPressed = left
+        btnMoveRight.isPressed = right
+
+        if (changed) {
+            pushMoveInputToNative()
+        }
+    }
+
+    private fun resetSlideDpad() {
+        dpadPointerId = MotionEvent.INVALID_POINTER_ID
+        setDpadDirections(fwd = false, back = false, left = false, right = false)
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     private fun bindHoldButton(button: View, onStateChange: (Boolean) -> Unit) {
         button.setOnTouchListener { view, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    view.parent?.requestDisallowInterceptTouchEvent(true)
                     view.isPressed = true
                     onStateChange(true)
                     pushMoveInputToNative()
@@ -1170,21 +1353,48 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun pushMoveInputToNative() {
-        val forward = (if (holdForward) 1f else 0f) - (if (holdBack) 1f else 0f)
-        val strafe = (if (holdRight) 1f else 0f) - (if (holdLeft) 1f else 0f)
+        val forward: Float
+        val strafe: Float
+        if (currentControlStyle == 0) {
+            forward = joyForward
+            strafe = joyStrafe
+        } else {
+            var f = (if (holdForward) 1f else 0f) - (if (holdBack) 1f else 0f)
+            var s = (if (holdRight) 1f else 0f) - (if (holdLeft) 1f else 0f)
+            if (f != 0f && s != 0f) {
+                f *= 0.70710677f
+                s *= 0.70710677f
+            }
+            forward = f
+            strafe = s
+        }
         val vertical = (if (holdUp) 1f else 0f) - (if (holdDown) 1f else 0f)
         NativeBridge.nativeSetMoveInput(forward, strafe, vertical)
     }
 
     private fun clearAllMoveInputs() {
+        joyForward = 0f
+        joyStrafe = 0f
+        virtualJoystickView.reset()
+        dpadPointerId = MotionEvent.INVALID_POINTER_ID
         holdForward = false
         holdBack = false
         holdLeft = false
         holdRight = false
+        btnMoveForward.isPressed = false
+        btnMoveBack.isPressed = false
+        btnMoveLeft.isPressed = false
+        btnMoveRight.isPressed = false
         holdUp = false
         holdDown = false
+        btnFlyUp.isPressed = false
+        btnFlyDown.isPressed = false
+        btnBreakBlock.isPressed = false
+        btnPlaceBlock.isPressed = false
         breakButtonHeld = false
+        placeButtonHeld = false
         mainHandler.removeCallbacks(breakButtonRepeater)
+        mainHandler.removeCallbacks(placeButtonRepeater)
         NativeBridge.nativeSetMoveInput(0f, 0f, 0f)
     }
 
@@ -1391,5 +1601,7 @@ class MainActivity : AppCompatActivity() {
         private const val KEY_SOUND = "sound_enabled"
         private const val KEY_FPS_CAP = "target_fps"
         private const val KEY_CTRL_SIZE = "control_size"
+        private const val KEY_CTRL_STYLE = "control_style"
+        private const val KEY_TOUCH_WORLD_EDIT = "touch_world_edit"
     }
 }
