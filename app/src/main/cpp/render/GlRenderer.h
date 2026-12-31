@@ -51,6 +51,7 @@ public:
         const TargetSelection& selection,
         const std::vector<MobEntity>& mobs,
         const std::vector<PrimedTnt>& tnts,
+        const PlayerRenderState& player,
         bool underwater
     );
     void shutdown();
@@ -74,6 +75,12 @@ private:
         float a, b, c, d;
     };
 
+    struct ItemVertex {
+        float x, y, z;
+        float r, g, b;
+        float u, v;
+    };
+
     GLuint compileShader(GLenum type, const char* source);
     GLuint linkProgram(const char* vertSrc, const char* fragSrc);
     void createFallbackAtlas();
@@ -83,6 +90,16 @@ private:
     void drawQuadBuffer(GLuint vbo, int quadCount) const;
     void drawTorches(const float viewProj[16], float elapsedSec) const;
     void drawSelectionBox(const float viewProj[16], const TargetSelection& sel, float skyBrightness) const;
+    void drawHeldItemPass(
+        const float viewProj[16],
+        const PlayerRenderState& player,
+        float elapsedSec
+    );
+    void drawFirstPersonOverlay(
+        const PlayerRenderState& player,
+        float elapsedSec
+    );
+    void flushItemBatch(const float vp[16], bool useAtlasTexture, bool enableBlend) const;
 
     static void extractFrustumPlanes(const float vp[16], FrustumPlane planes[6]);
     static bool isChunkVisible(const FrustumPlane planes[6], int cx, int cz, int maxY);
@@ -126,6 +143,17 @@ private:
     GLint lineUniVp_ = -1;
     GLint lineUniBoxMin_ = -1;
     GLint lineUniColor_ = -1;
+
+    // Shader tangan & blok dipegang (First-Person & Third-Person)
+    GLuint itemProgram_ = 0;
+    GLuint itemVbo_ = 0;
+    GLint itemAttrPos_ = -1;
+    GLint itemAttrColor_ = -1;
+    GLint itemAttrUv_ = -1;
+    GLint itemUniVp_ = -1;
+    GLint itemUniAtlas_ = -1;
+    GLint itemUniUseTex_ = -1;
+    std::vector<ItemVertex> itemVerts_;
 
     std::unordered_map<int64_t, ChunkGpuEntry> chunkMeshes_;
     std::vector<const ChunkGpuEntry*> visibleScratch_;

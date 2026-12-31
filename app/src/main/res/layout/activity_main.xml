@@ -108,6 +108,22 @@
             android:orientation="horizontal">
 
             <Button
+                android:id="@+id/btnCameraMode"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_hud_pill"
+                android:minWidth="50dp"
+                android:paddingStart="11dp"
+                android:paddingEnd="11dp"
+                android:stateListAnimator="@null"
+                android:text="1st"
+                android:textAllCaps="false"
+                android:textColor="#FFC4B5FD"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <Button
                 android:id="@+id/btnTimeCycle"
                 android:layout_width="wrap_content"
                 android:layout_height="34dp"
@@ -1017,6 +1033,22 @@
                         android:text="Had FPS: 60 (Lancar)"
                         android:textAllCaps="false"
                         android:textColor="#FFFCD34D"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <Button
+                        android:id="@+id/btnSetCameraMode"
+                        android:layout_width="match_parent"
+                        android:layout_height="38dp"
+                        android:layout_marginBottom="6dp"
+                        android:background="@drawable/bg_list_item"
+                        android:gravity="center_vertical|start"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="14dp"
+                        android:stateListAnimator="@null"
+                        android:text="Sudut Kamera: Orang Pertama (1st)"
+                        android:textAllCaps="false"
+                        android:textColor="#FFC4B5FD"
                         android:textSize="12sp"
                         android:textStyle="bold" />
 

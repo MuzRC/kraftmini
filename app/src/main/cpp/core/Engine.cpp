@@ -41,6 +41,10 @@ void Engine::resetPlayerToSpawn() {
     playerHp_ = 20;
     playerHunger_ = 20;
     damageFlashSec_ = 0.0f;
+    playerWalkPhase_ = 0.0f;
+    playerWalkAmount_ = 0.0f;
+    playerBodyYaw_ = 0.0f;
+    playerSwingSec_ = 0.0f;
     camera_.setPosition(player_.eyeX(), player_.eyeY(), player_.eyeZ(), 0.0f, -0.10f);
 }
 
@@ -110,6 +114,10 @@ void Engine::applyLoadWorldOnGlThread(const WorldLoadRequest& req) {
         if (!allowFly) {
             player_.ensureNotStuck(*world_);
         }
+        playerBodyYaw_ = req.playerYaw;
+        playerWalkPhase_ = 0.0f;
+        playerWalkAmount_ = 0.0f;
+        playerSwingSec_ = 0.0f;
         camera_.setPosition(
             player_.eyeX(), player_.eyeY(), player_.eyeZ(),
             req.playerYaw, req.playerPitch
@@ -229,6 +237,16 @@ void Engine::setTimeMode(int mode) {
 int Engine::cycleTimeMode() {
     const int next = (timeMode_.load() + 1) % 4;
     timeMode_.store(next);
+    return next;
+}
+
+void Engine::setCameraMode(int mode) {
+    cameraMode_.store(std::clamp(mode, 0, 2));
+}
+
+int Engine::cycleCameraMode() {
+    const int next = (cameraMode_.load() + 1) % 3;
+    cameraMode_.store(next);
     return next;
 }
 
@@ -492,6 +510,22 @@ void Engine::onDrawFrame() {
             if (mev.jumped) pushSoundEvent(SFX_JUMP);
             if (mev.stepped) pushSoundEvent(SFX_STEP);
 
+            if (mev.movedHorizontalDist > 0.001f) {
+                playerWalkPhase_ += mev.movedHorizontalDist * 3.1f;
+                if (playerWalkPhase_ > 6.2831853f) playerWalkPhase_ -= 6.2831853f;
+                playerWalkAmount_ = std::min(1.0f, playerWalkAmount_ + dt * 10.0f);
+            } else {
+                playerWalkAmount_ = std::max(0.0f, playerWalkAmount_ - dt * 8.5f);
+            }
+            const float yawDiff = std::atan2(
+                std::sin(camera_.yaw() - playerBodyYaw_),
+                std::cos(camera_.yaw() - playerBodyYaw_)
+            );
+            playerBodyYaw_ += yawDiff * std::min(1.0f, dt * 11.0f);
+            if (playerSwingSec_ > 0.0f) {
+                playerSwingSec_ = std::max(0.0f, playerSwingSec_ - dt);
+            }
+
             // Kerosakan jatuh & penggunaan tenaga lapar dalam mod Survival
             if (!creativeMode_.load()) {
                 if (mev.landedFallDistance > 4.2f) {
@@ -537,6 +571,7 @@ void Engine::onDrawFrame() {
 
         bool worldEdited = false;
         if (breakReqs > 0) {
+            playerSwingSec_ = 0.26f;
             MobUpdateCallbacks hitCb{};
             hitCb.onSound = [this](int sid) { pushSoundEvent(sid); };
             hitCb.onMobRewardBlock = [this](int bid) { pushBlockEvent(bid); };
@@ -566,6 +601,7 @@ void Engine::onDrawFrame() {
         if (placeReqs > 0) {
             const uint8_t chosen = static_cast<uint8_t>(selectedBlockId_.load());
             if (handleBlockPlace(hit, chosen)) {
+                playerSwingSec_ = 0.24f;
                 worldEdited = true;
                 hit = Raycast::cast(
                     *world_,
@@ -674,24 +710,90 @@ void Engine::onDrawFrame() {
         cachedVitals_[3] = (damageFlashSec_ > 0.0f) ? 1 : 0;
     }
 
+    const int camMode = menuOrbit_.load() ? 0 : cameraMode_.load();
+    Camera renderCam = camera_;
+    if (!menuOrbit_.load() && camMode != 0) {
+        float lookX = 0.0f, lookY = 0.0f, lookZ = -1.0f;
+        camera_.getLookVector(lookX, lookY, lookZ);
+        const float dirSign = (camMode == 1) ? -1.0f : 1.0f;
+        const float desiredDist = (camMode == 1) ? 3.6f : 3.3f;
+        const float rx = lookX * dirSign;
+        const float ry = lookY * dirSign;
+        const float rz = lookZ * dirSign;
+
+        const float eyeX = camera_.x();
+        const float eyeY = camera_.y() + (camMode == 1 ? 0.16f : 0.04f);
+        const float eyeZ = camera_.z();
+
+        const RaycastHit camHit = Raycast::cast(*world_, eyeX, eyeY, eyeZ, rx, ry, rz, desiredDist);
+        const float safeDist = camHit.hit
+            ? std::max(0.55f, camHit.distance - 0.35f)
+            : desiredDist;
+
+        const float camYaw = (camMode == 1) ? camera_.yaw() : (camera_.yaw() + 3.14159265f);
+        const float camPitch = (camMode == 1) ? camera_.pitch() : (-camera_.pitch());
+        renderCam.setPosition(
+            eyeX + rx * safeDist,
+            std::clamp(eyeY + ry * safeDist, 1.2f, static_cast<float>(kChunkSizeY - 2)),
+            eyeZ + rz * safeDist,
+            camYaw,
+            camPitch
+        );
+    }
+
+    PlayerRenderState playerVisual{};
+    if (!menuOrbit_.load()) {
+        playerVisual.visibleFirstPerson = (camMode == 0);
+        playerVisual.visibleThirdPerson = (camMode != 0);
+        playerVisual.x = player_.x();
+        playerVisual.y = player_.y();
+        playerVisual.z = player_.z();
+        playerVisual.bodyYaw = playerBodyYaw_;
+        playerVisual.headYaw = camera_.yaw();
+        playerVisual.headPitch = camera_.pitch();
+        playerVisual.walkPhase = playerWalkPhase_;
+        playerVisual.walkAmount = playerWalkAmount_;
+        playerVisual.swingProgress = (playerSwingSec_ > 0.0f)
+            ? std::clamp(1.0f - (playerSwingSec_ / 0.26f), 0.0f, 1.0f)
+            : 0.0f;
+        playerVisual.hurtFlash = (damageFlashSec_ > 0.0f);
+        playerVisual.heldBlockId = static_cast<uint8_t>(std::clamp(selectedBlockId_.load(), 0, static_cast<int>(BLK_COUNT - 1)));
+
+        const int px = static_cast<int>(std::floor(player_.x()));
+        const int py = std::clamp(static_cast<int>(std::floor(player_.y() + 1.0f)), 0, kChunkSizeY - 1);
+        const int pz = static_cast<int>(std::floor(player_.z()));
+        const float sunHeight = std::sin(timeOfDay_ * 6.2831853f);
+        const float dayScale = std::clamp((sunHeight + 0.25f) * 1.6f, 0.24f, 1.0f);
+        if (const Chunk* ch = world_->findChunk(World::floorDiv16(px), World::floorDiv16(pz))) {
+            const int lx = World::floorMod16(px);
+            const int lz = World::floorMod16(pz);
+            const float skyL = static_cast<float>(ch->getSkyLight(lx, py, lz)) / 15.0f;
+            const float blkL = static_cast<float>(ch->getBlockLight(lx, py, lz)) / 15.0f;
+            playerVisual.lightLevel = std::clamp(std::max(skyL * dayScale, blkL), 0.20f, 1.0f);
+        } else {
+            playerVisual.lightLevel = dayScale;
+        }
+    }
+
     const bool eyeUnderwater = !menuOrbit_.load() && (
         world_->getBlockWorld(
-            static_cast<int>(std::floor(camera_.x())),
-            static_cast<int>(std::floor(camera_.y())),
-            static_cast<int>(std::floor(camera_.z()))
+            static_cast<int>(std::floor(renderCam.x())),
+            static_cast<int>(std::floor(renderCam.y())),
+            static_cast<int>(std::floor(renderCam.z()))
         ) == BLK_WATER
     );
 
     float vp[16];
     float rotVp[16];
-    camera_.buildViewProjMatrix(vp);
-    camera_.buildRotationOnlyViewProjMatrix(rotVp);
+    renderCam.buildViewProjMatrix(vp);
+    renderCam.buildRotationOnlyViewProjMatrix(rotVp);
     renderer_->render(
         vp, rotVp,
-        camera_.x(), camera_.y(), camera_.z(),
+        renderCam.x(), renderCam.y(), renderCam.z(),
         timeOfDay_, elapsedSec_, sel,
         mobManager_.mobs(),
         mobManager_.primedTnts(),
+        playerVisual,
         eyeUnderwater
     );
 

@@ -81,6 +81,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvDeviceInfo: TextView
 
     // Kawalan HUD permainan
+    private lateinit var btnCameraMode: Button
     private lateinit var btnTimeCycle: Button
     private lateinit var btnFlyToggle: Button
     private lateinit var btnPauseGame: Button
@@ -122,6 +123,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnPauseSwitchMode: Button
     private lateinit var btnSetRenderDist: Button
     private lateinit var btnSetFpsCap: Button
+    private lateinit var btnSetCameraMode: Button
     private lateinit var btnSetControlStyle: Button
     private lateinit var btnSetTouchWorldEdit: Button
     private lateinit var btnSetControlSize: Button
@@ -156,6 +158,7 @@ class MainActivity : AppCompatActivity() {
     private var newWorldSeed = 20260401
     private var currentRenderDist = 4
     private var currentTargetFps = 60
+    private var currentCameraMode = 0 // 0=1st Person, 1=3rd Belakang, 2=3rd Depan
     private var currentControlStyle = 0 // 0=Joystick 360°, 1=D-Pad Leret
     private var touchWorldEditEnabled = false // false=Kamera Sahaja, true=Kamera + Bina
     private var currentControlSize = 1 // 0=Kecil, 1=Sederhana, 2=Besar
@@ -240,6 +243,7 @@ class MainActivity : AppCompatActivity() {
 
         applyRenderDistance(currentRenderDist, savePref = false)
         applyTargetFps(currentTargetFps, savePref = false)
+        applyCameraMode(currentCameraMode, savePref = false)
         applyControlStyle(currentControlStyle, savePref = false)
         applyTouchWorldEdit(touchWorldEditEnabled, savePref = false)
         applyControlSize(currentControlSize, savePref = false)
@@ -260,6 +264,7 @@ class MainActivity : AppCompatActivity() {
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         currentRenderDist = prefs.getInt(KEY_RD, 4).coerceIn(3, 6)
         currentTargetFps = prefs.getInt(KEY_FPS_CAP, 60)
+        currentCameraMode = prefs.getInt(KEY_CAM_MODE, 0).coerceIn(0, 2)
         currentControlStyle = prefs.getInt(KEY_CTRL_STYLE, 0).coerceIn(0, 1)
         touchWorldEditEnabled = prefs.getBoolean(KEY_TOUCH_WORLD_EDIT, false)
         currentControlSize = prefs.getInt(KEY_CTRL_SIZE, 1).coerceIn(0, 2)
@@ -273,6 +278,7 @@ class MainActivity : AppCompatActivity() {
         getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
             .putInt(KEY_RD, currentRenderDist)
             .putInt(KEY_FPS_CAP, currentTargetFps)
+            .putInt(KEY_CAM_MODE, currentCameraMode)
             .putInt(KEY_CTRL_STYLE, currentControlStyle)
             .putBoolean(KEY_TOUCH_WORLD_EDIT, touchWorldEditEnabled)
             .putInt(KEY_CTRL_SIZE, currentControlSize)
@@ -294,6 +300,7 @@ class MainActivity : AppCompatActivity() {
         tvWorldStats = findViewById(R.id.tvWorldStats)
         tvDeviceInfo = findViewById(R.id.tvDeviceInfo)
 
+        btnCameraMode = findViewById(R.id.btnCameraMode)
         btnTimeCycle = findViewById(R.id.btnTimeCycle)
         btnFlyToggle = findViewById(R.id.btnFlyToggle)
         btnPauseGame = findViewById(R.id.btnPauseGame)
@@ -333,6 +340,7 @@ class MainActivity : AppCompatActivity() {
         btnPauseSwitchMode = findViewById(R.id.btnPauseSwitchMode)
         btnSetRenderDist = findViewById(R.id.btnSetRenderDist)
         btnSetFpsCap = findViewById(R.id.btnSetFpsCap)
+        btnSetCameraMode = findViewById(R.id.btnSetCameraMode)
         btnSetControlStyle = findViewById(R.id.btnSetControlStyle)
         btnSetTouchWorldEdit = findViewById(R.id.btnSetTouchWorldEdit)
         btnSetControlSize = findViewById(R.id.btnSetControlSize)
@@ -467,6 +475,10 @@ class MainActivity : AppCompatActivity() {
         }
 
         // HUD Permainan
+        btnCameraMode.setOnClickListener {
+            val nextMode = NativeBridge.nativeCycleCameraMode()
+            applyCameraMode(nextMode, savePref = true)
+        }
         btnTimeCycle.setOnClickListener {
             currentTimeMode = NativeBridge.nativeCycleTimeMode()
             applyTimeModeUi(currentTimeMode)
@@ -524,6 +536,9 @@ class MainActivity : AppCompatActivity() {
                 else -> 60
             }
             applyTargetFps(nextFps, savePref = true)
+        }
+        btnSetCameraMode.setOnClickListener {
+            applyCameraMode((currentCameraMode + 1) % 3, savePref = true)
         }
         btnSetControlStyle.setOnClickListener {
             applyControlStyle((currentControlStyle + 1) % 2, savePref = true)
@@ -1041,6 +1056,19 @@ class MainActivity : AppCompatActivity() {
         }
         btnSetFpsCap.text = label
         NativeBridge.nativeSetTargetFps(currentTargetFps)
+        if (savePref) saveAppPreferences()
+    }
+
+    private fun applyCameraMode(mode: Int, savePref: Boolean) {
+        currentCameraMode = mode.coerceIn(0, 2)
+        NativeBridge.nativeSetCameraMode(currentCameraMode)
+        val (hudLabel, setLabel) = when (currentCameraMode) {
+            1 -> "3rd" to "Orang Ketiga (Belakang)"
+            2 -> "Depan" to "Orang Ketiga (Depan)"
+            else -> "1st" to "Orang Pertama (1st)"
+        }
+        btnCameraMode.text = hudLabel
+        btnSetCameraMode.text = "Sudut Kamera: $setLabel"
         if (savePref) saveAppPreferences()
     }
 
@@ -1601,6 +1629,7 @@ class MainActivity : AppCompatActivity() {
         private const val KEY_SOUND = "sound_enabled"
         private const val KEY_FPS_CAP = "target_fps"
         private const val KEY_CTRL_SIZE = "control_size"
+        private const val KEY_CAM_MODE = "camera_mode"
         private const val KEY_CTRL_STYLE = "control_style"
         private const val KEY_TOUCH_WORLD_EDIT = "touch_world_edit"
     }

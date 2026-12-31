@@ -59,6 +59,9 @@ public:
     void requestLoadWorld(const WorldLoadRequest& req);
     void setTimeMode(int mode);
     int cycleTimeMode();
+    void setCameraMode(int mode);
+    int cycleCameraMode();
+    int cameraMode() const { return cameraMode_.load(); }
     void setPeacefulMode(bool peaceful);
     void setTargetFps(int targetFps);
     int targetFps() const { return targetFps_.load(); }
@@ -154,9 +157,15 @@ private:
     std::atomic<int> targetFps_{60}; // 30, 45, atau 60 FPS
     std::atomic<bool> trimMemoryRequested_{false};
     std::atomic<int> timeMode_{0};
+    std::atomic<int> cameraMode_{0}; // 0=1st Person, 1=3rd Belakang, 2=3rd Depan
     float timeOfDay_ = 0.18f;
     float elapsedSec_ = 0.0f;
     float orbitAngle_ = 0.35f;
+
+    float playerWalkPhase_ = 0.0f;
+    float playerWalkAmount_ = 0.0f;
+    float playerBodyYaw_ = 0.0f;
+    float playerSwingSec_ = 0.0f;
 };
 
 } // namespace km

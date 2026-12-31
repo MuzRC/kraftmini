@@ -1,5 +1,6 @@
 #include "render/GlRenderer.h"
 #include "core/AndroidLog.h"
+#include "world/BlockRegistry.h"
 
 #include <algorithm>
 #include <cmath>
@@ -115,6 +116,50 @@ void main() {
 }
 )";
 
+const char* kItemVertSrc = R"(
+attribute vec3 aPos;
+attribute vec3 aColor;
+attribute vec2 aUv;
+uniform mat4 uVp;
+varying vec3 vColor;
+varying vec2 vUv;
+void main() {
+    vColor = aColor;
+    vUv = aUv;
+    gl_Position = uVp * vec4(aPos, 1.0);
+}
+)";
+
+const char* kItemFragSrc = R"(
+precision mediump float;
+uniform sampler2D uAtlas;
+uniform float uUseTex;
+varying vec3 vColor;
+varying vec2 vUv;
+void main() {
+    if (uUseTex > 0.5) {
+        vec4 tex = texture2D(uAtlas, vUv);
+        if (tex.a < 0.25) discard;
+        gl_FragColor = vec4(tex.rgb * vColor, tex.a);
+    } else {
+        gl_FragColor = vec4(vColor, 1.0);
+    }
+}
+)";
+
+constexpr float kItemPi = 3.14159265f;
+
+void buildSimplePerspective(float out[16], float fovYRad, float aspect, float zNear, float zFar) {
+    for (int i = 0; i < 16; ++i) out[i] = 0.0f;
+    const float safeAspect = (aspect > 0.1f) ? aspect : 1.777f;
+    const float f = 1.0f / std::tan(fovYRad * 0.5f);
+    out[0] = f / safeAspect;
+    out[5] = f;
+    out[10] = (zFar + zNear) / (zNear - zFar);
+    out[11] = -1.0f;
+    out[14] = (2.0f * zFar * zNear) / (zNear - zFar);
+}
+
 void pushBox(
     std::vector<float>& out,
     float x0, float y0, float z0,
@@ -202,6 +247,18 @@ bool GlRenderer::init() {
         lineUniBoxMin_ = glGetUniformLocation(lineProgram_, "uBoxMin");
         lineUniColor_ = glGetUniformLocation(lineProgram_, "uColor");
         createSelectionBoxVbo();
+    }
+
+    itemProgram_ = linkProgram(kItemVertSrc, kItemFragSrc);
+    if (itemProgram_ != 0) {
+        itemAttrPos_ = glGetAttribLocation(itemProgram_, "aPos");
+        itemAttrColor_ = glGetAttribLocation(itemProgram_, "aColor");
+        itemAttrUv_ = glGetAttribLocation(itemProgram_, "aUv");
+        itemUniVp_ = glGetUniformLocation(itemProgram_, "uVp");
+        itemUniAtlas_ = glGetUniformLocation(itemProgram_, "uAtlas");
+        itemUniUseTex_ = glGetUniformLocation(itemProgram_, "uUseTex");
+        glGenBuffers(1, &itemVbo_);
+        itemVerts_.reserve(256);
     }
 
     createFallbackAtlas();
@@ -567,6 +624,330 @@ void GlRenderer::drawSelectionBox(
     glDisable(GL_BLEND);
 }
 
+void GlRenderer::flushItemBatch(const float vp[16], bool useAtlasTexture, bool enableBlend) const {
+    if (itemProgram_ == 0 || itemVbo_ == 0 || itemVerts_.empty()) return;
+
+    glUseProgram(itemProgram_);
+    glUniformMatrix4fv(itemUniVp_, 1, GL_FALSE, vp);
+    glUniform1f(itemUniUseTex_, useAtlasTexture ? 1.0f : 0.0f);
+
+    if (useAtlasTexture) {
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, atlasTex_);
+        glUniform1i(itemUniAtlas_, 0);
+    }
+    if (enableBlend) {
+        glEnable(GL_BLEND);
+    } else {
+        glDisable(GL_BLEND);
+    }
+
+    glBindBuffer(GL_ARRAY_BUFFER, itemVbo_);
+    glBufferData(
+        GL_ARRAY_BUFFER,
+        static_cast<GLsizeiptr>(itemVerts_.size() * sizeof(ItemVertex)),
+        itemVerts_.data(),
+        GL_DYNAMIC_DRAW
+    );
+
+    const GLsizei stride = static_cast<GLsizei>(sizeof(ItemVertex));
+    glEnableVertexAttribArray(static_cast<GLuint>(itemAttrPos_));
+    glEnableVertexAttribArray(static_cast<GLuint>(itemAttrColor_));
+    glEnableVertexAttribArray(static_cast<GLuint>(itemAttrUv_));
+    glVertexAttribPointer(
+        static_cast<GLuint>(itemAttrPos_), 3, GL_FLOAT, GL_FALSE, stride,
+        reinterpret_cast<const void*>(0)
+    );
+    glVertexAttribPointer(
+        static_cast<GLuint>(itemAttrColor_), 3, GL_FLOAT, GL_FALSE, stride,
+        reinterpret_cast<const void*>(3 * sizeof(float))
+    );
+    glVertexAttribPointer(
+        static_cast<GLuint>(itemAttrUv_), 2, GL_FLOAT, GL_FALSE, stride,
+        reinterpret_cast<const void*>(6 * sizeof(float))
+    );
+
+    glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(itemVerts_.size()));
+
+    glDisableVertexAttribArray(static_cast<GLuint>(itemAttrPos_));
+    glDisableVertexAttribArray(static_cast<GLuint>(itemAttrColor_));
+    glDisableVertexAttribArray(static_cast<GLuint>(itemAttrUv_));
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    if (useAtlasTexture) {
+        glBindTexture(GL_TEXTURE_2D, 0);
+    }
+    if (enableBlend) {
+        glDisable(GL_BLEND);
+    }
+}
+
+void GlRenderer::drawHeldItemPass(
+    const float viewProj[16],
+    const PlayerRenderState& player,
+    float elapsedSec
+) {
+    if (!player.visibleThirdPerson || player.heldBlockId == BLK_AIR || itemProgram_ == 0 || itemVbo_ == 0) {
+        return;
+    }
+
+    const float legSwing = std::sin(player.walkPhase) * 0.64f * player.walkAmount;
+    const float punchSwing = std::sin(player.swingProgress * kItemPi) * 1.40f;
+    const float armPitch = legSwing + 0.42f + punchSwing;
+    const float cy = std::cos(player.bodyYaw);
+    const float sy = std::sin(player.bodyYaw);
+    const float cp = std::cos(armPitch);
+    const float sp = std::sin(armPitch);
+
+    auto xformHand = [&](float lx, float ly, float lz, float& ox, float& oy, float& oz) {
+        const float hx = lx;
+        const float hy = ly - 0.56f;
+        const float hz = lz - 0.14f;
+        const float ry = hy * cp - hz * sp;
+        const float rz = hy * sp + hz * cp;
+        const float px = 0.30f + hx;
+        const float py = 1.28f + ry;
+        const float pz = rz;
+        ox = player.x + (px * cy - pz * sy);
+        oy = player.y + py;
+        oz = player.z + (px * sy + pz * cy);
+    };
+
+    const bool isEmissive = (BlockRegistry::lightEmission(player.heldBlockId) > 0);
+    const float L = isEmissive ? 1.0f : std::clamp(player.lightLevel, 0.24f, 1.0f);
+
+    itemVerts_.clear();
+
+    if (player.heldBlockId == BLK_TORCH) {
+        const float flicker = 0.90f + 0.14f * std::sin(elapsedSec * 10.0f);
+        auto appendSolid = [&](float x0, float x1, float y0, float y1, float z0, float z1,
+                               float r, float g, float b) {
+            float c[8][3];
+            xformHand(x0, y0, z0, c[0][0], c[0][1], c[0][2]);
+            xformHand(x1, y0, z0, c[1][0], c[1][1], c[1][2]);
+            xformHand(x1, y1, z0, c[2][0], c[2][1], c[2][2]);
+            xformHand(x0, y1, z0, c[3][0], c[3][1], c[3][2]);
+            xformHand(x0, y0, z1, c[4][0], c[4][1], c[4][2]);
+            xformHand(x1, y0, z1, c[5][0], c[5][1], c[5][2]);
+            xformHand(x1, y1, z1, c[6][0], c[6][1], c[6][2]);
+            xformHand(x0, y1, z1, c[7][0], c[7][1], c[7][2]);
+            auto q = [&](int i0, int i1, int i2, int i3, float sh) {
+                const float cr = r * sh, cg = g * sh, cb = b * sh;
+                itemVerts_.push_back({c[i0][0], c[i0][1], c[i0][2], cr, cg, cb, 0.0f, 0.0f});
+                itemVerts_.push_back({c[i1][0], c[i1][1], c[i1][2], cr, cg, cb, 0.0f, 0.0f});
+                itemVerts_.push_back({c[i2][0], c[i2][1], c[i2][2], cr, cg, cb, 0.0f, 0.0f});
+                itemVerts_.push_back({c[i0][0], c[i0][1], c[i0][2], cr, cg, cb, 0.0f, 0.0f});
+                itemVerts_.push_back({c[i2][0], c[i2][1], c[i2][2], cr, cg, cb, 0.0f, 0.0f});
+                itemVerts_.push_back({c[i3][0], c[i3][1], c[i3][2], cr, cg, cb, 0.0f, 0.0f});
+            };
+            q(7, 6, 2, 3, 1.00f); q(0, 1, 5, 4, 0.62f);
+            q(4, 5, 6, 7, 0.86f); q(1, 0, 3, 2, 0.84f);
+            q(5, 1, 2, 6, 0.76f); q(0, 4, 7, 3, 0.72f);
+        };
+        appendSolid(-0.032f, 0.032f, -0.04f, 0.24f, -0.032f, 0.032f, 0.54f * L, 0.37f * L, 0.20f * L);
+        appendSolid(-0.045f, 0.045f,  0.24f, 0.24f + 0.11f * flicker, -0.045f, 0.045f, 1.0f, 0.78f, 0.20f);
+        flushItemBatch(viewProj, false, false);
+        return;
+    }
+
+    constexpr float hs = 0.125f;
+    float c[8][3];
+    xformHand(-hs, -hs, -hs, c[0][0], c[0][1], c[0][2]);
+    xformHand( hs, -hs, -hs, c[1][0], c[1][1], c[1][2]);
+    xformHand( hs,  hs, -hs, c[2][0], c[2][1], c[2][2]);
+    xformHand(-hs,  hs, -hs, c[3][0], c[3][1], c[3][2]);
+    xformHand(-hs, -hs,  hs, c[4][0], c[4][1], c[4][2]);
+    xformHand( hs, -hs,  hs, c[5][0], c[5][1], c[5][2]);
+    xformHand( hs,  hs,  hs, c[6][0], c[6][1], c[6][2]);
+    xformHand(-hs,  hs,  hs, c[7][0], c[7][1], c[7][2]);
+
+    auto pushTexFace = [&](int i0, int i1, int i2, int i3, int faceDir, float sh) {
+        const uint8_t tile = BlockRegistry::tileForFace(player.heldBlockId, faceDir);
+        const float tx = static_cast<float>(tile & 15);
+        const float ty = static_cast<float>(tile >> 4);
+        constexpr float kPad = 0.0015f;
+        const float u0 = tx / 16.0f + kPad;
+        const float u1 = (tx + 1.0f) / 16.0f - kPad;
+        const float v0 = ty / 16.0f + kPad;
+        const float v1 = (ty + 1.0f) / 16.0f - kPad;
+        const float col = L * sh;
+        itemVerts_.push_back({c[i0][0], c[i0][1], c[i0][2], col, col, col, u0, v1});
+        itemVerts_.push_back({c[i1][0], c[i1][1], c[i1][2], col, col, col, u1, v1});
+        itemVerts_.push_back({c[i2][0], c[i2][1], c[i2][2], col, col, col, u1, v0});
+        itemVerts_.push_back({c[i0][0], c[i0][1], c[i0][2], col, col, col, u0, v1});
+        itemVerts_.push_back({c[i2][0], c[i2][1], c[i2][2], col, col, col, u1, v0});
+        itemVerts_.push_back({c[i3][0], c[i3][1], c[i3][2], col, col, col, u0, v0});
+    };
+
+    pushTexFace(7, 6, 2, 3, FACE_POS_Y, 1.00f);
+    pushTexFace(0, 1, 5, 4, FACE_NEG_Y, 0.58f);
+    pushTexFace(4, 5, 6, 7, FACE_POS_Z, 0.86f);
+    pushTexFace(1, 0, 3, 2, FACE_NEG_Z, 0.82f);
+    pushTexFace(5, 1, 2, 6, FACE_POS_X, 0.74f);
+    pushTexFace(0, 4, 7, 3, FACE_NEG_X, 0.70f);
+
+    flushItemBatch(viewProj, true, BlockRegistry::isTranslucent(player.heldBlockId));
+}
+
+void GlRenderer::drawFirstPersonOverlay(
+    const PlayerRenderState& player,
+    float elapsedSec
+) {
+    if (!player.visibleFirstPerson || itemProgram_ == 0 || itemVbo_ == 0) {
+        return;
+    }
+
+    glClear(GL_DEPTH_BUFFER_BIT);
+    glDepthMask(GL_TRUE);
+
+    float fpProj[16];
+    const float aspect = (viewportH_ > 0)
+        ? (static_cast<float>(viewportW_) / static_cast<float>(viewportH_))
+        : 1.777f;
+    buildSimplePerspective(fpProj, 62.0f * (kItemPi / 180.0f), aspect, 0.05f, 10.0f);
+
+    const float bobX = std::cos(player.walkPhase) * 0.038f * player.walkAmount;
+    const float bobY = -std::fabs(std::sin(player.walkPhase)) * 0.038f * player.walkAmount;
+    const float sp = player.swingProgress;
+    const float s1 = std::sin(sp * kItemPi);
+    const float s2 = std::sin(std::sqrt(std::max(0.0f, sp)) * kItemPi);
+
+    const float swingTx = -0.24f * s2;
+    const float swingTy = -0.11f * s1 + 0.05f * std::sin(sp * 2.0f * kItemPi);
+    const float swingTz = -0.22f * s1;
+    const float swingRx = -0.92f * s2;
+    const float swingRy =  0.52f * s2;
+    const float swingRz = -0.32f * s1;
+
+    const bool isEmissive = (player.heldBlockId != BLK_AIR && BlockRegistry::lightEmission(player.heldBlockId) > 0);
+    const float L = isEmissive ? 1.0f : std::clamp(player.lightLevel, 0.28f, 1.0f);
+
+    auto makeTransform = [](float tx, float ty, float tz, float rx, float ry, float rz) {
+        const float cx = std::cos(rx), sx = std::sin(rx);
+        const float cy = std::cos(ry), sy = std::sin(ry);
+        const float cz = std::cos(rz), sz = std::sin(rz);
+        return [=](float lx, float ly, float lz, float& ox, float& oy, float& oz) {
+            const float x1 = lx * cz - ly * sz;
+            const float y1 = lx * sz + ly * cz;
+            const float z1 = lz;
+
+            const float x2 = x1;
+            const float y2 = y1 * cx - z1 * sx;
+            const float z2 = y1 * sx + z1 * cx;
+
+            ox = x2 * cy + z2 * sy + tx;
+            oy = y2 + ty;
+            oz = -x2 * sy + z2 * cy + tz;
+        };
+    };
+
+    auto pushSolidBox = [&](const auto& xf, float x0, float x1, float y0, float y1, float z0, float z1,
+                            float r, float g, float b) {
+        float c[8][3];
+        xf(x0, y0, z0, c[0][0], c[0][1], c[0][2]);
+        xf(x1, y0, z0, c[1][0], c[1][1], c[1][2]);
+        xf(x1, y1, z0, c[2][0], c[2][1], c[2][2]);
+        xf(x0, y1, z0, c[3][0], c[3][1], c[3][2]);
+        xf(x0, y0, z1, c[4][0], c[4][1], c[4][2]);
+        xf(x1, y0, z1, c[5][0], c[5][1], c[5][2]);
+        xf(x1, y1, z1, c[6][0], c[6][1], c[6][2]);
+        xf(x0, y1, z1, c[7][0], c[7][1], c[7][2]);
+        auto q = [&](int i0, int i1, int i2, int i3, float sh) {
+            const float cr = std::clamp(r * sh, 0.0f, 1.0f);
+            const float cg = std::clamp(g * sh, 0.0f, 1.0f);
+            const float cb = std::clamp(b * sh, 0.0f, 1.0f);
+            itemVerts_.push_back({c[i0][0], c[i0][1], c[i0][2], cr, cg, cb, 0.0f, 0.0f});
+            itemVerts_.push_back({c[i1][0], c[i1][1], c[i1][2], cr, cg, cb, 0.0f, 0.0f});
+            itemVerts_.push_back({c[i2][0], c[i2][1], c[i2][2], cr, cg, cb, 0.0f, 0.0f});
+            itemVerts_.push_back({c[i0][0], c[i0][1], c[i0][2], cr, cg, cb, 0.0f, 0.0f});
+            itemVerts_.push_back({c[i2][0], c[i2][1], c[i2][2], cr, cg, cb, 0.0f, 0.0f});
+            itemVerts_.push_back({c[i3][0], c[i3][1], c[i3][2], cr, cg, cb, 0.0f, 0.0f});
+        };
+        q(7, 6, 2, 3, 1.00f); q(0, 1, 5, 4, 0.58f);
+        q(4, 5, 6, 7, 0.86f); q(1, 0, 3, 2, 0.84f);
+        q(5, 1, 2, 6, 0.76f); q(0, 4, 7, 3, 0.72f);
+    };
+
+    itemVerts_.clear();
+
+    if (player.heldBlockId == BLK_AIR) {
+        auto xf = makeTransform(
+            0.44f + bobX + swingTx,
+            -0.34f + bobY + swingTy,
+            -0.78f + swingTz,
+            0.40f + swingRx,
+            0.34f + swingRy,
+            0.22f + swingRz
+        );
+        pushSolidBox(xf, -0.09f, 0.09f, -0.09f, 0.09f, -0.26f, 0.14f, 0.90f * L, 0.73f * L, 0.57f * L);
+        pushSolidBox(xf, -0.098f, 0.098f, -0.098f, 0.098f, 0.14f, 0.42f, 0.09f * L, 0.60f * L, 0.47f * L);
+        flushItemBatch(fpProj, false, false);
+        return;
+    }
+
+    if (player.heldBlockId == BLK_TORCH) {
+        const float flicker = 0.90f + 0.14f * std::sin(elapsedSec * 10.5f);
+        auto xf = makeTransform(
+            0.43f + bobX + swingTx,
+            -0.28f + bobY + swingTy,
+            -0.84f + swingTz,
+            -0.16f + swingRx,
+            0.28f + swingRy,
+            -0.16f + swingRz
+        );
+        pushSolidBox(xf, -0.042f, 0.042f, -0.24f, 0.14f, -0.042f, 0.042f, 0.54f * L, 0.37f * L, 0.20f * L);
+        pushSolidBox(xf, -0.056f, 0.056f,  0.14f, 0.14f + 0.13f * flicker, -0.056f, 0.056f, 1.0f, 0.78f, 0.20f);
+        flushItemBatch(fpProj, false, false);
+        return;
+    }
+
+    auto xf = makeTransform(
+        0.45f + bobX + swingTx,
+        -0.27f + bobY + swingTy,
+        -0.92f + swingTz,
+        0.18f + swingRx,
+        0.72f + swingRy,
+        -0.06f + swingRz
+    );
+
+    constexpr float hs = 0.175f;
+    float c[8][3];
+    xf(-hs, -hs, -hs, c[0][0], c[0][1], c[0][2]);
+    xf( hs, -hs, -hs, c[1][0], c[1][1], c[1][2]);
+    xf( hs,  hs, -hs, c[2][0], c[2][1], c[2][2]);
+    xf(-hs,  hs, -hs, c[3][0], c[3][1], c[3][2]);
+    xf(-hs, -hs,  hs, c[4][0], c[4][1], c[4][2]);
+    xf( hs, -hs,  hs, c[5][0], c[5][1], c[5][2]);
+    xf( hs,  hs,  hs, c[6][0], c[6][1], c[6][2]);
+    xf(-hs,  hs,  hs, c[7][0], c[7][1], c[7][2]);
+
+    auto pushTexFace = [&](int i0, int i1, int i2, int i3, int faceDir, float sh) {
+        const uint8_t tile = BlockRegistry::tileForFace(player.heldBlockId, faceDir);
+        const float tx = static_cast<float>(tile & 15);
+        const float ty = static_cast<float>(tile >> 4);
+        constexpr float kPad = 0.0015f;
+        const float u0 = tx / 16.0f + kPad;
+        const float u1 = (tx + 1.0f) / 16.0f - kPad;
+        const float v0 = ty / 16.0f + kPad;
+        const float v1 = (ty + 1.0f) / 16.0f - kPad;
+        const float col = L * sh;
+        itemVerts_.push_back({c[i0][0], c[i0][1], c[i0][2], col, col, col, u0, v1});
+        itemVerts_.push_back({c[i1][0], c[i1][1], c[i1][2], col, col, col, u1, v1});
+        itemVerts_.push_back({c[i2][0], c[i2][1], c[i2][2], col, col, col, u1, v0});
+        itemVerts_.push_back({c[i0][0], c[i0][1], c[i0][2], col, col, col, u0, v1});
+        itemVerts_.push_back({c[i2][0], c[i2][1], c[i2][2], col, col, col, u1, v0});
+        itemVerts_.push_back({c[i3][0], c[i3][1], c[i3][2], col, col, col, u0, v0});
+    };
+
+    pushTexFace(7, 6, 2, 3, FACE_POS_Y, 1.00f);
+    pushTexFace(0, 1, 5, 4, FACE_NEG_Y, 0.58f);
+    pushTexFace(4, 5, 6, 7, FACE_POS_Z, 0.86f);
+    pushTexFace(1, 0, 3, 2, FACE_NEG_Z, 0.82f);
+    pushTexFace(5, 1, 2, 6, FACE_POS_X, 0.74f);
+    pushTexFace(0, 4, 7, 3, FACE_NEG_X, 0.70f);
+
+    flushItemBatch(fpProj, true, BlockRegistry::isTranslucent(player.heldBlockId));
+}
+
 void GlRenderer::render(
     const float viewProj[16],
     const float rotOnlyVp[16],
@@ -576,6 +957,7 @@ void GlRenderer::render(
     const TargetSelection& selection,
     const std::vector<MobEntity>& mobs,
     const std::vector<PrimedTnt>& tnts,
+    const PlayerRenderState& player,
     bool underwater
 ) {
     const SkyEnvironment env = SkyRenderer::evaluateEnvironment(timeOfDay, elapsedSec);
@@ -683,19 +1065,25 @@ void GlRenderer::render(
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
     glBindTexture(GL_TEXTURE_2D, 0);
 
-    // Pas 3: Hidupan 3D berkotak (Mob) & TNT berfius (1 draw call tunggal)
+    // Pas 3: Hidupan 3D berkotak (Mob), TNT berfius & Watak Pemain 3rd Person (1 draw call)
     mobRenderer_.render(
         viewProj, camX, camY, camZ,
         bgR, bgG, bgB,
         activeFogNear, activeFogFar,
-        mobs, tnts
+        mobs, tnts, player
     );
+
+    // Pas 3b: Blok / Obor yang dipegang watak pemain dalam mod 3rd Person
+    drawHeldItemPass(viewProj, player, elapsedSec);
 
     // Pas 4: Obor 3D berkelip
     drawTorches(viewProj, elapsedSec);
 
     // Pas 5: Kotak garisan luar blok sasaran
     drawSelectionBox(viewProj, selection, env.skyBrightness);
+
+    // Pas 6: Tangan / Blok dipegang mod First-Person (tidak pernah menembusi dinding)
+    drawFirstPersonOverlay(player, elapsedSec);
 }
 
 void GlRenderer::shutdown() {
@@ -730,6 +1118,15 @@ void GlRenderer::shutdown() {
         glDeleteProgram(lineProgram_);
         lineProgram_ = 0;
     }
+    if (itemVbo_ != 0) {
+        glDeleteBuffers(1, &itemVbo_);
+        itemVbo_ = 0;
+    }
+    if (itemProgram_ != 0) {
+        glDeleteProgram(itemProgram_);
+        itemProgram_ = 0;
+    }
+    itemVerts_.clear();
     torchVertCount_ = 0;
 }
 

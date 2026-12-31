@@ -239,6 +239,19 @@ Java_com_muz_kraftmini_NativeBridge_nativeCycleTimeMode(JNIEnv*, jobject) {
     return eng ? static_cast<jint>(eng->cycleTimeMode()) : 0;
 }
 
+JNIEXPORT jint JNICALL
+Java_com_muz_kraftmini_NativeBridge_nativeCycleCameraMode(JNIEnv*, jobject) {
+    auto eng = getEngine();
+    return eng ? static_cast<jint>(eng->cycleCameraMode()) : 0;
+}
+
+JNIEXPORT void JNICALL
+Java_com_muz_kraftmini_NativeBridge_nativeSetCameraMode(JNIEnv*, jobject, jint mode) {
+    if (auto eng = getEngine()) {
+        eng->setCameraMode(mode);
+    }
+}
+
 JNIEXPORT void JNICALL
 Java_com_muz_kraftmini_NativeBridge_nativeSetPeacefulMode(JNIEnv*, jobject, jboolean peaceful) {
     if (auto eng = getEngine()) {

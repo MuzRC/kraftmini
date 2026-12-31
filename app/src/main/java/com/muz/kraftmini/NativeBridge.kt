@@ -46,6 +46,8 @@ object NativeBridge {
     external fun nativeBreakTargetBlock()
     external fun nativePlaceTargetBlock()
     external fun nativeCycleTimeMode(): Int
+    external fun nativeCycleCameraMode(): Int
+    external fun nativeSetCameraMode(mode: Int)
     external fun nativeSetPeacefulMode(peaceful: Boolean)
     external fun nativeSetTargetFps(targetFps: Int)
     external fun nativeTrimMemory()

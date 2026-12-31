@@ -8,6 +8,8 @@ namespace km {
 
 namespace {
 
+constexpr float kPi = 3.14159265f;
+
 const char* kMobVertSrc = R"(
 attribute vec3 aPos;
 attribute vec3 aColor;
@@ -80,12 +82,14 @@ void MobRenderer::shutdown() {
     batchVerts_.clear();
 }
 
-void MobRenderer::appendRotatedBox(
+void MobRenderer::appendLocalBox(
     float originX, float originY, float originZ,
     float yaw,
     float pivX, float pivY, float pivZ,
     float pitchX,
-    float halfX, float minY, float maxY, float halfZ,
+    float minX, float maxX,
+    float minY, float maxY,
+    float minZ, float maxZ,
     float r, float g, float b
 ) {
     const float cy = std::cos(yaw);
@@ -101,21 +105,21 @@ void MobRenderer::appendRotatedBox(
         const float py = pivY + ry;
         const float pz = pivZ + rz;
 
-        // Putar yaw mob (yaw=0 menghadap -Z)
+        // Putar yaw (yaw=0 menghadap -Z)
         ox = originX + (px * cy - pz * sy);
         oy = originY + py;
         oz = originZ + (px * sy + pz * cy);
     };
 
     float c[8][3];
-    xform(-halfX, minY, -halfZ, c[0][0], c[0][1], c[0][2]);
-    xform( halfX, minY, -halfZ, c[1][0], c[1][1], c[1][2]);
-    xform( halfX, maxY, -halfZ, c[2][0], c[2][1], c[2][2]);
-    xform(-halfX, maxY, -halfZ, c[3][0], c[3][1], c[3][2]);
-    xform(-halfX, minY,  halfZ, c[4][0], c[4][1], c[4][2]);
-    xform( halfX, minY,  halfZ, c[5][0], c[5][1], c[5][2]);
-    xform( halfX, maxY,  halfZ, c[6][0], c[6][1], c[6][2]);
-    xform(-halfX, maxY,  halfZ, c[7][0], c[7][1], c[7][2]);
+    xform(minX, minY, minZ, c[0][0], c[0][1], c[0][2]);
+    xform(maxX, minY, minZ, c[1][0], c[1][1], c[1][2]);
+    xform(maxX, maxY, minZ, c[2][0], c[2][1], c[2][2]);
+    xform(minX, maxY, minZ, c[3][0], c[3][1], c[3][2]);
+    xform(minX, minY, maxZ, c[4][0], c[4][1], c[4][2]);
+    xform(maxX, minY, maxZ, c[5][0], c[5][1], c[5][2]);
+    xform(maxX, maxY, maxZ, c[6][0], c[6][1], c[6][2]);
+    xform(minX, maxY, maxZ, c[7][0], c[7][1], c[7][2]);
 
     auto pushQuad = [&](int i0, int i1, int i2, int i3, float shade) {
         const float cr = std::clamp(r * shade, 0.0f, 1.0f);
@@ -142,6 +146,22 @@ void MobRenderer::appendRotatedBox(
     pushQuad(0, 4, 7, 3, 0.70f); // Kiri (-X)
 }
 
+void MobRenderer::appendRotatedBox(
+    float originX, float originY, float originZ,
+    float yaw,
+    float pivX, float pivY, float pivZ,
+    float pitchX,
+    float halfX, float minY, float maxY, float halfZ,
+    float r, float g, float b
+) {
+    appendLocalBox(
+        originX, originY, originZ,
+        yaw, pivX, pivY, pivZ, pitchX,
+        -halfX, halfX, minY, maxY, -halfZ, halfZ,
+        r, g, b
+    );
+}
+
 void MobRenderer::appendMobGeometry(const MobEntity& mob) {
     const float swing = std::sin(mob.walkPhase) * 0.52f;
     const float L = mob.lightLevel;
@@ -165,15 +185,12 @@ void MobRenderer::appendMobGeometry(const MobEntity& mob) {
 
     switch (mob.type) {
         case MOB_COW:
-            // Badan coklat + tompok putih gaya lembu
             box(0.0f, 0.55f, 0.0f, 0.0f, 0.34f, 0.0f, 0.56f, 0.56f, 0.42f, 0.27f, 0.16f);
             box(0.0f, 0.78f, 0.05f, 0.0f, 0.355f, 0.0f, 0.22f, 0.24f, 0.90f, 0.89f, 0.85f);
-            // Kepala + muncung cerah + tanduk kecil
             box(0.0f, 0.86f, -0.68f, 0.0f, 0.24f, -0.18f, 0.26f, 0.22f, 0.36f, 0.23f, 0.14f);
             box(0.0f, 0.78f, -0.90f, 0.0f, 0.18f, -0.10f, 0.09f, 0.05f, 0.84f, 0.74f, 0.68f);
             box(-0.22f, 1.12f, -0.66f, 0.0f, 0.04f, 0.0f, 0.12f, 0.04f, 0.86f, 0.84f, 0.76f);
             box( 0.22f, 1.12f, -0.66f, 0.0f, 0.04f, 0.0f, 0.12f, 0.04f, 0.86f, 0.84f, 0.76f);
-            // 4 kaki berayun
             box(-0.20f, 0.55f, -0.38f,  swing, 0.10f, -0.55f, 0.0f, 0.10f, 0.30f, 0.20f, 0.13f);
             box( 0.20f, 0.55f, -0.38f, -swing, 0.10f, -0.55f, 0.0f, 0.10f, 0.30f, 0.20f, 0.13f);
             box(-0.20f, 0.55f,  0.38f, -swing, 0.10f, -0.55f, 0.0f, 0.10f, 0.30f, 0.20f, 0.13f);
@@ -181,12 +198,9 @@ void MobRenderer::appendMobGeometry(const MobEntity& mob) {
             break;
 
         case MOB_SHEEP:
-            // Badan gebu putih
             box(0.0f, 0.48f, 0.0f, 0.0f, 0.34f, 0.0f, 0.52f, 0.50f, 0.94f, 0.94f, 0.92f);
-            // Kepala & muka coklat lembut
             box(0.0f, 0.78f, -0.56f, 0.0f, 0.21f, -0.16f, 0.22f, 0.20f, 0.92f, 0.92f, 0.90f);
             box(0.0f, 0.75f, -0.75f, 0.0f, 0.16f, -0.12f, 0.13f, 0.04f, 0.84f, 0.71f, 0.58f);
-            // 4 kaki
             box(-0.18f, 0.48f, -0.32f,  swing, 0.09f, -0.48f, 0.0f, 0.09f, 0.80f, 0.68f, 0.56f);
             box( 0.18f, 0.48f, -0.32f, -swing, 0.09f, -0.48f, 0.0f, 0.09f, 0.80f, 0.68f, 0.56f);
             box(-0.18f, 0.48f,  0.32f, -swing, 0.09f, -0.48f, 0.0f, 0.09f, 0.80f, 0.68f, 0.56f);
@@ -194,28 +208,21 @@ void MobRenderer::appendMobGeometry(const MobEntity& mob) {
             break;
 
         case MOB_CHICKEN:
-            // Badan ayam kecil putih + kepak
             box(0.0f, 0.26f, 0.0f, 0.0f, 0.18f, 0.0f, 0.26f, 0.24f, 0.96f, 0.96f, 0.94f);
             box(-0.20f, 0.38f, 0.0f, 0.0f, 0.03f, -0.10f, 0.08f, 0.18f, 0.88f, 0.88f, 0.86f);
             box( 0.20f, 0.38f, 0.0f, 0.0f, 0.03f, -0.10f, 0.08f, 0.18f, 0.88f, 0.88f, 0.86f);
-            // Kepala + paruh kuning + jambul merah
             box(0.0f, 0.52f, -0.22f, 0.0f, 0.12f, -0.06f, 0.18f, 0.12f, 0.96f, 0.96f, 0.94f);
             box(0.0f, 0.56f, -0.36f, 0.0f, 0.06f, -0.04f, 0.04f, 0.06f, 0.96f, 0.78f, 0.18f);
             box(0.0f, 0.49f, -0.33f, 0.0f, 0.04f, -0.05f, 0.02f, 0.04f, 0.85f, 0.18f, 0.18f);
-            // 2 kaki kuning lincah
             box(-0.08f, 0.26f, 0.0f,  swing * 1.2f, 0.035f, -0.26f, 0.0f, 0.035f, 0.92f, 0.74f, 0.18f);
             box( 0.08f, 0.26f, 0.0f, -swing * 1.2f, 0.035f, -0.26f, 0.0f, 0.035f, 0.92f, 0.74f, 0.18f);
             break;
 
         case MOB_ZOMBIE:
-            // Kaki ungu berayun
             box(-0.12f, 0.72f, 0.0f,  swing, 0.11f, -0.72f, 0.0f, 0.11f, 0.30f, 0.24f, 0.56f);
             box( 0.12f, 0.72f, 0.0f, -swing, 0.11f, -0.72f, 0.0f, 0.11f, 0.30f, 0.24f, 0.56f);
-            // Badan baju biru zombi
             box(0.0f, 0.72f, 0.0f, 0.0f, 0.24f, 0.0f, 0.68f, 0.13f, 0.18f, 0.56f, 0.64f);
-            // Kepala hijau zombi
             box(0.0f, 1.40f, 0.0f, 0.0f, 0.22f, 0.0f, 0.42f, 0.22f, 0.36f, 0.62f, 0.28f);
-            // Dua tangan hijau terhulur ke depan (-Z)
             box(-0.34f, 1.32f, 0.0f, 1.48f, 0.10f, -0.64f, 0.0f, 0.10f, 0.32f, 0.56f, 0.25f);
             box( 0.34f, 1.32f, 0.0f, 1.48f, 0.10f, -0.64f, 0.0f, 0.10f, 0.32f, 0.56f, 0.25f);
             break;
@@ -223,7 +230,6 @@ void MobRenderer::appendMobGeometry(const MobEntity& mob) {
 }
 
 void MobRenderer::appendPrimedTnt(const PrimedTnt& tnt) {
-    // Berkelip putih-merah cepat menjelang letupan
     const bool whiteFlash = (static_cast<int>(tnt.fuseSec * 12.0f) % 2) == 0;
     const float pulse = 0.50f + (1.25f - tnt.fuseSec) * 0.08f;
     const float r = whiteFlash ? 1.0f : 0.90f;
@@ -232,15 +238,92 @@ void MobRenderer::appendPrimedTnt(const PrimedTnt& tnt) {
     appendRotatedBox(tnt.x, tnt.y, tnt.z, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, pulse, 0.0f, pulse * 2.0f, pulse, r, g, b);
 }
 
+void MobRenderer::appendPlayerGeometry(const PlayerRenderState& player) {
+    const float L = std::clamp(player.lightLevel, 0.20f, 1.0f);
+    const bool hurt = player.hurtFlash;
+
+    auto tint = [&](float& r, float& g, float& b) {
+        r *= L; g *= L; b *= L;
+        if (hurt) {
+            r = std::min(1.0f, r * 0.45f + 0.58f);
+            g *= 0.32f;
+            b *= 0.32f;
+        }
+    };
+
+    auto bodyPart = [&](float pivX, float pivY, float pivZ, float pitch,
+                        float minX, float maxX, float minY, float maxY, float minZ, float maxZ,
+                        float r, float g, float b) {
+        tint(r, g, b);
+        appendLocalBox(
+            player.x, player.y, player.z,
+            player.bodyYaw, pivX, pivY, pivZ, pitch,
+            minX, maxX, minY, maxY, minZ, maxZ,
+            r, g, b
+        );
+    };
+
+    auto headPart = [&](float minX, float maxX, float minY, float maxY, float minZ, float maxZ,
+                        float r, float g, float b) {
+        tint(r, g, b);
+        appendLocalBox(
+            player.x, player.y, player.z,
+            player.headYaw, 0.0f, 1.34f, 0.0f, player.headPitch,
+            minX, maxX, minY, maxY, minZ, maxZ,
+            r, g, b
+        );
+    };
+
+    const float legSwing = std::sin(player.walkPhase) * 0.64f * player.walkAmount;
+    const float punchSwing = std::sin(player.swingProgress * kPi) * 1.40f;
+    const float holdBias = (player.heldBlockId != 0) ? 0.42f : 0.0f;
+    const float leftArmPitch = -legSwing;
+    const float rightArmPitch = legSwing + holdBias + punchSwing;
+
+    // 1. Kaki kiri & kanan (seluar biru denim + kasut gelap)
+    bodyPart(-0.105f, 0.68f, 0.0f,  legSwing, -0.095f, 0.095f, -0.54f,  0.00f, -0.095f, 0.095f, 0.18f, 0.33f, 0.56f);
+    bodyPart(-0.105f, 0.68f, 0.0f,  legSwing, -0.098f, 0.098f, -0.68f, -0.54f, -0.105f, 0.098f, 0.16f, 0.18f, 0.22f);
+
+    bodyPart( 0.105f, 0.68f, 0.0f, -legSwing, -0.095f, 0.095f, -0.54f,  0.00f, -0.095f, 0.095f, 0.18f, 0.33f, 0.56f);
+    bodyPart( 0.105f, 0.68f, 0.0f, -legSwing, -0.098f, 0.098f, -0.68f, -0.54f, -0.105f, 0.098f, 0.16f, 0.18f, 0.22f);
+
+    // 2. Badan (tali pinggang + baju zamrud KraftMini + beg galas mini di belakang)
+    bodyPart(0.0f, 0.68f, 0.0f, 0.0f, -0.21f, 0.21f, 0.00f, 0.08f, -0.115f, 0.115f, 0.20f, 0.16f, 0.12f);
+    bodyPart(0.0f, 0.68f, 0.0f, 0.0f, -0.21f, 0.21f, 0.08f, 0.66f, -0.115f, 0.115f, 0.09f, 0.62f, 0.48f);
+    bodyPart(0.0f, 0.68f, 0.0f, 0.0f, -0.15f, 0.15f, 0.18f, 0.56f,  0.115f, 0.205f, 0.52f, 0.35f, 0.19f);
+    bodyPart(0.0f, 0.68f, 0.0f, 0.0f, -0.12f, 0.12f, 0.42f, 0.52f,  0.205f, 0.220f, 0.88f, 0.72f, 0.22f);
+
+    // 3. Tangan kiri (lengan baju + lengan kulit)
+    bodyPart(-0.30f, 1.28f, 0.0f, leftArmPitch, -0.09f, 0.09f, -0.22f,  0.04f, -0.09f, 0.09f, 0.08f, 0.54f, 0.42f);
+    bodyPart(-0.30f, 1.28f, 0.0f, leftArmPitch, -0.085f, 0.085f, -0.58f, -0.22f, -0.085f, 0.085f, 0.90f, 0.73f, 0.57f);
+
+    // 4. Tangan kanan (menghayun bila pecah/letak & mengangkat sedikit bila pegang blok)
+    bodyPart( 0.30f, 1.28f, 0.0f, rightArmPitch, -0.09f, 0.09f, -0.22f,  0.04f, -0.09f, 0.09f, 0.08f, 0.54f, 0.42f);
+    bodyPart( 0.30f, 1.28f, 0.0f, rightArmPitch, -0.085f, 0.085f, -0.58f, -0.22f, -0.085f, 0.085f, 0.90f, 0.73f, 0.57f);
+
+    // 5. Kepala (ikut arah pandang headYaw + headPitch)
+    headPart(-0.21f, 0.21f, 0.00f, 0.42f, -0.21f, 0.21f, 0.92f, 0.76f, 0.60f);
+    headPart(-0.222f, 0.222f, 0.32f, 0.44f, -0.222f, 0.222f, 0.20f, 0.14f, 0.10f);
+    headPart(-0.222f, 0.222f, 0.12f, 0.34f,  0.140f, 0.225f, 0.20f, 0.14f, 0.10f);
+    headPart(-0.225f, -0.17f, 0.22f, 0.34f, -0.10f,  0.16f,  0.20f, 0.14f, 0.10f);
+    headPart( 0.17f,  0.225f, 0.22f, 0.34f, -0.10f,  0.16f,  0.20f, 0.14f, 0.10f);
+    headPart(-0.145f, -0.045f, 0.19f, 0.25f, -0.218f, -0.208f, 0.96f, 0.97f, 0.98f);
+    headPart(-0.115f, -0.055f, 0.19f, 0.25f, -0.222f, -0.214f, 0.14f, 0.26f, 0.48f);
+    headPart( 0.045f,  0.145f, 0.19f, 0.25f, -0.218f, -0.208f, 0.96f, 0.97f, 0.98f);
+    headPart( 0.055f,  0.115f, 0.19f, 0.25f, -0.222f, -0.214f, 0.14f, 0.26f, 0.48f);
+    headPart(-0.075f,  0.075f, 0.08f, 0.115f, -0.218f, -0.208f, 0.56f, 0.36f, 0.28f);
+}
+
 void MobRenderer::render(
     const float viewProj[16],
     float camX, float camY, float camZ,
     float fogR, float fogG, float fogB,
     float fogNear, float fogFar,
     const std::vector<MobEntity>& mobs,
-    const std::vector<PrimedTnt>& tnts
+    const std::vector<PrimedTnt>& tnts,
+    const PlayerRenderState& player
 ) {
-    if (program_ == 0 || vbo_ == 0 || (mobs.empty() && tnts.empty())) {
+    if (program_ == 0 || vbo_ == 0 || (mobs.empty() && tnts.empty() && !player.visibleThirdPerson)) {
         return;
     }
 
@@ -250,6 +333,9 @@ void MobRenderer::render(
     }
     for (const PrimedTnt& tnt : tnts) {
         appendPrimedTnt(tnt);
+    }
+    if (player.visibleThirdPerson) {
+        appendPlayerGeometry(player);
     }
     if (batchVerts_.empty()) {
         return;
