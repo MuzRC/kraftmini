@@ -23,6 +23,7 @@ struct PlayerRenderState {
     float lightLevel = 1.0f;
     bool hurtFlash = false;
     uint8_t heldBlockId = 0;         // 0 = tangan kosong
+    uint8_t armorTier = 0;           // 0=Tiada, 1=Kulit, 2=Besi, 3=Emas, 4=Berlian
 };
 
 class MobRenderer {

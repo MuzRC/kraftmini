@@ -43,6 +43,7 @@ object NativeBridge {
     external fun nativeToggleFlyMode(): Boolean
     external fun nativeIsFlying(): Boolean
     external fun nativeSetSelectedBlock(blockId: Int)
+    external fun nativeSetArmorTier(tier: Int)
     external fun nativeBreakTargetBlock()
     external fun nativePlaceTargetBlock()
     external fun nativeCycleTimeMode(): Int
@@ -52,6 +53,7 @@ object NativeBridge {
     external fun nativeSetTargetFps(targetFps: Int)
     external fun nativeTrimMemory()
     external fun nativeDrainBlockEvents(): IntArray?
+    external fun nativeDrainInteractionEvents(): IntArray?
     external fun nativeDrainSoundEvents(): IntArray?
     external fun nativeGetVitals(): IntArray
 

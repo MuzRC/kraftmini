@@ -312,6 +312,37 @@ void MobRenderer::appendPlayerGeometry(const PlayerRenderState& player) {
     headPart( 0.045f,  0.145f, 0.19f, 0.25f, -0.218f, -0.208f, 0.96f, 0.97f, 0.98f);
     headPart( 0.055f,  0.115f, 0.19f, 0.25f, -0.222f, -0.214f, 0.14f, 0.26f, 0.48f);
     headPart(-0.075f,  0.075f, 0.08f, 0.115f, -0.218f, -0.208f, 0.56f, 0.36f, 0.28f);
+
+    // 6. Baju Perisai 3D (Topi Keledar, Pelindung Dada, Bahu & But) bila dipakai
+    if (player.armorTier >= 1 && player.armorTier <= 4) {
+        float ar = 0.62f, ag = 0.39f, ab = 0.20f; // 1 = Kulit
+        float tr = 0.85f, tg = 0.72f, tb = 0.38f;
+        if (player.armorTier == 2) {              // 2 = Besi
+            ar = 0.76f; ag = 0.80f; ab = 0.85f;
+            tr = 0.46f; tg = 0.52f; tb = 0.60f;
+        } else if (player.armorTier == 3) {       // 3 = Emas
+            ar = 0.96f; ag = 0.78f; ab = 0.18f;
+            tr = 0.88f; tg = 0.26f; tb = 0.20f;
+        } else if (player.armorTier == 4) {       // 4 = Berlian
+            ar = 0.22f; ag = 0.88f; ab = 0.90f;
+            tr = 0.88f; tg = 0.98f; tb = 1.00f;
+        }
+        // Pelindung dada + lambang tengah
+        bodyPart(0.0f, 0.68f, 0.0f, 0.0f, -0.232f, 0.232f, 0.10f, 0.675f, -0.135f, 0.135f, ar, ag, ab);
+        bodyPart(0.0f, 0.68f, 0.0f, 0.0f, -0.07f,  0.07f,  0.34f, 0.54f,  -0.145f, -0.132f, tr, tg, tb);
+        // Pelindung bahu kiri & kanan
+        bodyPart(-0.30f, 1.28f, 0.0f, leftArmPitch,  -0.108f, 0.108f, -0.24f, 0.06f, -0.108f, 0.108f, ar, ag, ab);
+        bodyPart( 0.30f, 1.28f, 0.0f, rightArmPitch, -0.108f, 0.108f, -0.24f, 0.06f, -0.108f, 0.108f, ar, ag, ab);
+        // Pelindung but kiri & kanan
+        bodyPart(-0.105f, 0.68f, 0.0f,  legSwing, -0.108f, 0.108f, -0.685f, -0.44f, -0.114f, 0.108f, ar, ag, ab);
+        bodyPart( 0.105f, 0.68f, 0.0f, -legSwing, -0.108f, 0.108f, -0.685f, -0.44f, -0.114f, 0.108f, ar, ag, ab);
+        // Topi keledar (bumbung, sisi, belakang + pelindung dahi supaya mata kekal nampak)
+        headPart(-0.238f, 0.238f, 0.33f, 0.465f, -0.238f, 0.238f, ar, ag, ab);
+        headPart(-0.238f, 0.238f, 0.04f, 0.34f,   0.185f, 0.238f, ar, ag, ab);
+        headPart(-0.238f, -0.195f, 0.08f, 0.34f, -0.16f,  0.22f,  ar, ag, ab);
+        headPart( 0.195f,  0.238f, 0.08f, 0.34f, -0.16f,  0.22f,  ar, ag, ab);
+        headPart(-0.045f,  0.045f, 0.27f, 0.38f, -0.244f, -0.215f, tr, tg, tb);
+    }
 }
 
 void MobRenderer::render(

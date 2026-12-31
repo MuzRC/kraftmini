@@ -27,6 +27,9 @@ class InventoryDialog(
     private val context: Context,
     private val inventory: InventoryManager,
     private val tileBitmaps: Map<Int, Bitmap>,
+    private val getEquippedArmorId: () -> Int,
+    private val onEquipArmor: (Int) -> Unit,
+    private val onUnequipArmor: () -> Unit,
     private val onInventoryChanged: () -> Unit
 ) {
     private var dialog: Dialog? = null
@@ -171,8 +174,11 @@ class InventoryDialog(
     }
 
     private fun buildBagOrCreativeView() {
+        // Paparan Baju Perisai aktif (untuk Creative & Survival)
+        contentHolder.addView(buildArmorStatusRow())
+
         if (inventory.isCreative) {
-            tvSubtitle.text = "Mod Creative • Ketuk blok untuk masukkan ke slot aktif (#${inventory.selectedHotbarIndex + 1})."
+            tvSubtitle.text = "Mod Creative • Ketuk blok/item untuk masukkan ke slot aktif (#${inventory.selectedHotbarIndex + 1})."
             val grid = GridLayout(context).apply {
                 columnCount = 5
             }
@@ -233,6 +239,84 @@ class InventoryDialog(
             })
             contentHolder.addView(buildSurvivalSlotGrid(InventoryManager.HOTBAR_SIZE, InventoryManager.TOTAL_SLOTS))
         }
+    }
+
+    private fun buildArmorStatusRow(): LinearLayout {
+        val armorId = getEquippedArmorId()
+        val hasArmor = BlockCatalog.isArmor(armorId)
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundResource(if (hasArmor) R.drawable.bg_list_item_active else R.drawable.bg_list_item)
+            setPadding(dp(10), dp(7), dp(10), dp(7))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) }
+        }
+        val iconBox = FrameLayout(context).apply {
+            setBackgroundResource(R.drawable.bg_hotbar_slot)
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+        }
+        val iv = ImageView(context).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            if (hasArmor) {
+                BlockCatalog.get(armorId)?.let { tileBitmaps[it.tileIndex]?.let { bmp -> setImageBitmap(bmp) } }
+            }
+        }
+        iconBox.addView(iv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        row.addView(iconBox, LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(10) })
+
+        val tvInfo = TextView(context).apply {
+            text = if (hasArmor) {
+                "Perisai Aktif: ${BlockCatalog.nameOf(armorId)} (-${BlockCatalog.armorDefensePercent(armorId)}% kerosakan)"
+            } else {
+                "Perisai Aktif: Tiada (pegang Perisai & tekan PAKAI)"
+            }
+            setTextColor(if (hasArmor) Color.parseColor("#6EE7B7") else Color.parseColor("#94A3B8"))
+            textSize = 11.5f
+            setTypeface(null, Typeface.BOLD)
+        }
+        row.addView(tvInfo, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            marginEnd = dp(6)
+        })
+
+        if (hasArmor) {
+            val btnOff = Button(context).apply {
+                text = "Tanggal"
+                isAllCaps = false
+                stateListAnimator = null
+                setTextColor(Color.parseColor("#FECACA"))
+                textSize = 11f
+                setTypeface(null, Typeface.BOLD)
+                setBackgroundResource(R.drawable.bg_action_break)
+                setPadding(dp(10), 0, dp(10), 0)
+                setOnClickListener {
+                    onUnequipArmor()
+                    refreshContent()
+                }
+            }
+            row.addView(btnOff, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(32)))
+        } else {
+            val selId = inventory.selectedBlockId()
+            if (BlockCatalog.isArmor(selId)) {
+                val btnWear = Button(context).apply {
+                    text = "Pakai"
+                    isAllCaps = false
+                    stateListAnimator = null
+                    setTextColor(Color.WHITE)
+                    textSize = 11f
+                    setTypeface(null, Typeface.BOLD)
+                    setBackgroundResource(R.drawable.bg_hud_button)
+                    setPadding(dp(10), 0, dp(10), 0)
+                    setOnClickListener {
+                        onEquipArmor(selId)
+                        refreshContent()
+                    }
+                }
+                row.addView(btnWear, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(32)))
+            }
+        }
+        return row
     }
 
     private fun makeSectionLabel(title: String): TextView {

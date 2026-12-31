@@ -76,11 +76,15 @@ public:
     bool toggleFlyMode();
     bool isFlying() const { return desiredFlying_.load(); }
     void setSelectedBlock(int blockId);
+    void setArmorTier(int tier);
+    int armorTier() const { return armorTier_.load(); }
     void requestBreakBlock();
     void requestPlaceBlock();
 
     std::vector<int> drainBlockEvents();
     std::vector<int> drainSoundEvents();
+    // Tuple 4 int [type, bx, by, bz]: 1=Buka Peti, 2=Buka Relau, 3=Peti Pecah, 4=Pakai Perisai(bx=itemId)
+    std::vector<int> drainInteractionEvents();
     // [hp(0..20), hunger(0..20), mobCount, damageFlashActive(0/1)]
     std::array<int, 4> getVitals() const;
 
@@ -98,6 +102,7 @@ private:
     bool handleBlockPlace(const RaycastHit& hit, uint8_t blockId);
     void pushBlockEvent(int code);
     void pushSoundEvent(int soundId);
+    void pushInteractionEvent(int type, int x, int y, int z);
     void applyPlayerDamageLocked(int amount);
     void snapshotPlayerStateLocked();
 
@@ -129,10 +134,12 @@ private:
     std::atomic<bool> peacefulMode_{true};
     std::atomic<bool> desiredFlying_{false};
     std::atomic<int> selectedBlockId_{static_cast<int>(BLK_PLANKS)};
+    std::atomic<int> armorTier_{0};
 
     mutable std::mutex eventMutex_;
     std::vector<int> pendingBlockEvents_;
     std::vector<int> pendingSoundEvents_;
+    std::vector<int> pendingInteractions_;
 
     mutable std::mutex statsMutex_;
     std::string posText_ = "XYZ: 2.5, 33.0, 9.5";

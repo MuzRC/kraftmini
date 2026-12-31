@@ -133,6 +133,7 @@ void Engine::applyLoadWorldOnGlThread(const WorldLoadRequest& req) {
         std::lock_guard<std::mutex> lock(eventMutex_);
         pendingBlockEvents_.clear();
         pendingSoundEvents_.clear();
+        pendingInteractions_.clear();
     }
 
     world_->markAllChunksDirty();
@@ -296,6 +297,10 @@ void Engine::setSelectedBlock(int blockId) {
     }
 }
 
+void Engine::setArmorTier(int tier) {
+    armorTier_.store(std::clamp(tier, 0, 4));
+}
+
 void Engine::requestBreakBlock() {
     if (menuOrbit_.load()) return;
     std::lock_guard<std::mutex> lock(inputMutex_);
@@ -334,10 +339,27 @@ std::vector<int> Engine::drainBlockEvents() {
     return out;
 }
 
+void Engine::pushInteractionEvent(int type, int x, int y, int z) {
+    std::lock_guard<std::mutex> lock(eventMutex_);
+    if (pendingInteractions_.size() < 32) {
+        pendingInteractions_.push_back(type);
+        pendingInteractions_.push_back(x);
+        pendingInteractions_.push_back(y);
+        pendingInteractions_.push_back(z);
+    }
+}
+
 std::vector<int> Engine::drainSoundEvents() {
     std::vector<int> out;
     std::lock_guard<std::mutex> lock(eventMutex_);
     out.swap(pendingSoundEvents_);
+    return out;
+}
+
+std::vector<int> Engine::drainInteractionEvents() {
+    std::vector<int> out;
+    std::lock_guard<std::mutex> lock(eventMutex_);
+    out.swap(pendingInteractions_);
     return out;
 }
 
@@ -348,7 +370,10 @@ std::array<int, 4> Engine::getVitals() const {
 
 void Engine::applyPlayerDamageLocked(int amount) {
     if (creativeMode_.load() || amount <= 0) return;
-    playerHp_ = std::max(0, playerHp_ - amount);
+    const int tier = armorTier_.load();
+    static constexpr float kDmgMult[5] = {1.00f, 0.75f, 0.50f, 0.35f, 0.20f};
+    const int reduced = std::max(1, static_cast<int>(std::round(static_cast<float>(amount) * kDmgMult[std::clamp(tier, 0, 4)])));
+    playerHp_ = std::max(0, playerHp_ - reduced);
     damageFlashSec_ = 0.28f;
     pushSoundEvent(SFX_PLAYER_HURT);
     if (playerHp_ <= 0) {
@@ -385,9 +410,13 @@ bool Engine::handleBlockBreak(const RaycastHit& hit) {
             pushBlockEvent(static_cast<int>(ITEM_APPLE));
         }
     }
+    if (hit.blockId == BLK_CHEST) {
+        pushInteractionEvent(3, hit.bx, hit.by, hit.bz);
+    }
     if (!creativeMode_.load() && selectedBlockId_.load() == static_cast<int>(ITEM_PICKAXE_DIAMOND)) {
         if (hit.blockId == BLK_STONE || hit.blockId == BLK_COBBLE ||
-            hit.blockId == BLK_DIAMOND_ORE || hit.blockId == BLK_GOLD) {
+            hit.blockId == BLK_DIAMOND_ORE || hit.blockId == BLK_GOLD ||
+            hit.blockId == BLK_COAL_ORE || hit.blockId == BLK_IRON_ORE) {
             if (dropId > BLK_AIR && dropId < BLK_COUNT) {
                 pushBlockEvent(static_cast<int>(dropId));
             }
@@ -428,7 +457,21 @@ bool Engine::handleBlockPlace(const RaycastHit& hit, uint8_t blockId) {
             }
             pushSoundEvent(SFX_JUMP);
             return true;
+        } else if (hit.blockId == BLK_CHEST) {
+            pushInteractionEvent(1, hit.bx, hit.by, hit.bz);
+            pushSoundEvent(SFX_PLACE);
+            return true;
+        } else if (hit.blockId == BLK_FURNACE) {
+            pushInteractionEvent(2, hit.bx, hit.by, hit.bz);
+            pushSoundEvent(SFX_PLACE);
+            return true;
         }
+    }
+
+    if (BlockRegistry::isArmor(blockId)) {
+        pushInteractionEvent(4, static_cast<int>(blockId), 0, 0);
+        pushSoundEvent(SFX_PLACE);
+        return true;
     }
 
     if (BlockRegistry::isFood(blockId)) {
@@ -867,6 +910,7 @@ void Engine::onDrawFrame() {
             : 0.0f;
         playerVisual.hurtFlash = (damageFlashSec_ > 0.0f);
         playerVisual.heldBlockId = static_cast<uint8_t>(std::clamp(selectedBlockId_.load(), 0, static_cast<int>(BLK_COUNT - 1)));
+        playerVisual.armorTier = static_cast<uint8_t>(std::clamp(armorTier_.load(), 0, 4));
 
         const int px = static_cast<int>(std::floor(player_.x()));
         const int py = std::clamp(static_cast<int>(std::floor(player_.y() + 1.0f)), 0, kChunkSizeY - 1);

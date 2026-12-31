@@ -33,7 +33,10 @@ import com.muz.kraftmini.audio.SoundSynthesizer
 import com.muz.kraftmini.gameplay.BlockCatalog
 import com.muz.kraftmini.gameplay.InventoryManager
 import com.muz.kraftmini.storage.WorldMetadata
+import com.muz.kraftmini.storage.WorldExtrasStorage
 import com.muz.kraftmini.storage.WorldStorageManager
+import com.muz.kraftmini.ui.ChestDialog
+import com.muz.kraftmini.ui.FurnaceDialog
 import com.muz.kraftmini.ui.InventoryDialog
 import com.muz.kraftmini.ui.VirtualJoystickView
 import com.muz.kraftmini.ui.VitalsBarView
@@ -145,7 +148,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var inventory: InventoryManager
     private var tileBitmaps: Map<Int, Bitmap> = emptyMap()
     private val hotbarSlots = mutableListOf<HotbarSlotHolder>()
+    private val worldExtras = WorldExtrasStorage()
     private var inventoryDialog: InventoryDialog? = null
+    private var chestDialog: ChestDialog? = null
+    private var furnaceDialog: FurnaceDialog? = null
 
     private var activeWorld: WorldMetadata? = null
     private var worldLoadedInNative = false
@@ -407,6 +413,26 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        surfaceView.interactionEventListener = object : VoxelSurfaceView.InteractionEventListener {
+            override fun onInteractionEvents(events: IntArray) {
+                if (!inGame) return
+                var idx = 0
+                while (idx + 3 < events.size) {
+                    val type = events[idx]
+                    val bx = events[idx + 1]
+                    val by = events[idx + 2]
+                    val bz = events[idx + 3]
+                    idx += 4
+                    when (type) {
+                        1 -> openChestDialog(bx, by, bz)
+                        2 -> openFurnaceDialog()
+                        3 -> handleChestBroken(bx, by, bz)
+                        4 -> equipArmorItem(bx)
+                    }
+                }
+            }
+        }
+
         // Menu Utama
         btnMenuPlay.setOnClickListener {
             val target = activeWorld ?: worldStorage.ensureDefaultWorld()
@@ -617,7 +643,10 @@ class MainActivity : AppCompatActivity() {
         currentTimeMode = meta.timeMode.coerceIn(0, 3)
         applyTimeModeUi(currentTimeMode)
 
-        val chunksPath = worldStorage.chunksDir(meta.id).absolutePath
+        val chunksDirFile = worldStorage.chunksDir(meta.id)
+        val chunksPath = chunksDirFile.absolutePath
+        worldExtras.loadForWorldDir(chunksDirFile.parentFile)
+        syncArmorStateToEngine()
         NativeBridge.nativeLoadWorld(
             seed = meta.seed,
             flatWorld = meta.flatWorld,
@@ -640,6 +669,7 @@ class MainActivity : AppCompatActivity() {
         if (enterPlayImmediately) {
             meta.lastPlayedMs = System.currentTimeMillis()
             worldStorage.saveMetadata(meta)
+        worldExtras.saveNow()
             enterGame()
         }
     }
@@ -666,6 +696,7 @@ class MainActivity : AppCompatActivity() {
         meta.inventoryFlat = inventory.exportSlots()
         meta.lastPlayedMs = System.currentTimeMillis()
         worldStorage.saveMetadata(meta)
+        worldExtras.saveNow()
 
         if (showToast) {
             val detail = if (savedChunks > 0) " ($savedChunks kawasan baharu)" else ""
@@ -814,6 +845,8 @@ class MainActivity : AppCompatActivity() {
         mainHandler.removeCallbacks(periodicAutoSave)
         clearAllMoveInputs()
         inventoryDialog?.dismiss()
+        chestDialog?.dismiss()
+        furnaceDialog?.dismiss()
         soundSfx.release()
         surfaceView.inputEnabled = false
         surfaceView.cancelActiveTouch()
@@ -849,6 +882,8 @@ class MainActivity : AppCompatActivity() {
         if (!inGame) return
         clearAllMoveInputs()
         inventoryDialog?.dismiss()
+        chestDialog?.dismiss()
+        furnaceDialog?.dismiss()
         soundSfx.release()
         surfaceView.inputEnabled = false
         surfaceView.cancelActiveTouch()
@@ -876,13 +911,104 @@ class MainActivity : AppCompatActivity() {
         pauseOverlay.visibility = View.VISIBLE
     }
 
+    private fun syncArmorStateToEngine() {
+        val tier = BlockCatalog.armorTier(worldExtras.equippedArmorId)
+        NativeBridge.nativeSetArmorTier(tier)
+        vitalsBarView.setArmorTier(tier)
+    }
+
+    private fun equipArmorItem(armorId: Int) {
+        if (!BlockCatalog.isArmor(armorId)) return
+        val previous = worldExtras.equippedArmorId
+        if (previous == armorId) {
+            Toast.makeText(this, "Anda sudah memakai ${BlockCatalog.nameOf(armorId)}.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (!inventory.isCreative) {
+            inventory.consumePlacedBlock(armorId)
+            if (BlockCatalog.isArmor(previous)) {
+                inventory.addItem(previous, 1)
+            }
+        }
+        worldExtras.equippedArmorId = armorId
+        worldExtras.saveNow()
+        syncArmorStateToEngine()
+        refreshHotbarUi()
+        val pct = BlockCatalog.armorDefensePercent(armorId)
+        Toast.makeText(this, "Memakai ${BlockCatalog.nameOf(armorId)} (-$pct% kerosakan)!", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun unequipArmorItem() {
+        val previous = worldExtras.equippedArmorId
+        if (!BlockCatalog.isArmor(previous)) return
+        if (!inventory.isCreative) {
+            if (!inventory.addItem(previous, 1)) {
+                Toast.makeText(this, "Beg penuh! Kosongkan 1 slot dahulu.", Toast.LENGTH_SHORT).show()
+                return
+            }
+        }
+        worldExtras.equippedArmorId = 0
+        worldExtras.saveNow()
+        syncArmorStateToEngine()
+        refreshHotbarUi()
+        Toast.makeText(this, "${BlockCatalog.nameOf(previous)} ditanggalkan.", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun openChestDialog(bx: Int, by: Int, bz: Int) {
+        if (!inGame) return
+        clearAllMoveInputs()
+        surfaceView.cancelActiveTouch()
+        chestDialog?.dismiss()
+        val slots = worldExtras.getOrCreateChest(bx, by, bz)
+        val dlg = ChestDialog(this, slots, inventory, worldExtras, tileBitmaps) {
+            refreshHotbarUi()
+        }
+        chestDialog = dlg
+        dlg.show()
+    }
+
+    private fun openFurnaceDialog() {
+        if (!inGame) return
+        clearAllMoveInputs()
+        surfaceView.cancelActiveTouch()
+        furnaceDialog?.dismiss()
+        val dlg = FurnaceDialog(this, inventory, tileBitmaps) {
+            refreshHotbarUi()
+        }
+        furnaceDialog = dlg
+        dlg.show()
+    }
+
+    private fun handleChestBroken(bx: Int, by: Int, bz: Int) {
+        val oldSlots = worldExtras.removeChest(bx, by, bz) ?: return
+        if (inventory.isCreative) return
+        var recovered = 0
+        for (s in oldSlots) {
+            if (!s.isEmpty()) {
+                if (inventory.addItem(s.blockId, s.count)) {
+                    recovered += s.count
+                }
+            }
+        }
+        if (recovered > 0) {
+            refreshHotbarUi()
+            Toast.makeText(this, "Isi peti ($recovered item) dipindahkan ke beg anda.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun openInventoryDialog() {
         if (!inGame) return
         clearAllMoveInputs()
         surfaceView.cancelActiveTouch()
-        val dlg = InventoryDialog(this, inventory, tileBitmaps) {
-            refreshHotbarUi()
-        }
+        val dlg = InventoryDialog(
+            context = this,
+            inventory = inventory,
+            tileBitmaps = tileBitmaps,
+            getEquippedArmorId = { worldExtras.equippedArmorId },
+            onEquipArmor = { equipArmorItem(it) },
+            onUnequipArmor = { unequipArmorItem() },
+            onInventoryChanged = { refreshHotbarUi() }
+        )
         inventoryDialog = dlg
         dlg.show()
     }
@@ -1473,6 +1599,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         inventoryDialog?.dismiss()
+        chestDialog?.dismiss()
+        furnaceDialog?.dismiss()
         soundSfx.release()
         if (isFinishing) {
             if (inGame && worldLoadedInNative) {

@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "recipes": [
     {
       "id": "oak_planks",
@@ -527,6 +527,148 @@
         {
           "blockId": 4,
           "count": 2
+        }
+      ]
+    },
+    {
+      "id": "storage_chest",
+      "name": "Peti Simpanan",
+      "outputBlockId": 52,
+      "outputCount": 1,
+      "needsTable": false,
+      "ingredients": [
+        {
+          "blockId": 5,
+          "count": 6
+        }
+      ]
+    },
+    {
+      "id": "stone_furnace",
+      "name": "Relau",
+      "outputBlockId": 53,
+      "outputCount": 1,
+      "needsTable": false,
+      "ingredients": [
+        {
+          "blockId": 4,
+          "count": 6
+        }
+      ]
+    },
+    {
+      "id": "coal_torches",
+      "name": "Obor (Arang)",
+      "outputBlockId": 15,
+      "outputCount": 6,
+      "needsTable": false,
+      "ingredients": [
+        {
+          "blockId": 56,
+          "count": 1
+        },
+        {
+          "blockId": 5,
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "iron_bucket",
+      "name": "Baldi Kosong (Besi)",
+      "outputBlockId": 50,
+      "outputCount": 1,
+      "needsTable": true,
+      "ingredients": [
+        {
+          "blockId": 57,
+          "count": 3
+        }
+      ]
+    },
+    {
+      "id": "iron_lantern",
+      "name": "Tanglung (Besi)",
+      "outputBlockId": 35,
+      "outputCount": 2,
+      "needsTable": true,
+      "ingredients": [
+        {
+          "blockId": 57,
+          "count": 1
+        },
+        {
+          "blockId": 15,
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "armor_leather",
+      "name": "Perisai Kulit",
+      "outputBlockId": 58,
+      "outputCount": 1,
+      "needsTable": false,
+      "ingredients": [
+        {
+          "blockId": 23,
+          "count": 4
+        },
+        {
+          "blockId": 5,
+          "count": 2
+        }
+      ]
+    },
+    {
+      "id": "armor_iron",
+      "name": "Perisai Besi",
+      "outputBlockId": 59,
+      "outputCount": 1,
+      "needsTable": true,
+      "ingredients": [
+        {
+          "blockId": 57,
+          "count": 5
+        }
+      ]
+    },
+    {
+      "id": "armor_gold",
+      "name": "Perisai Emas",
+      "outputBlockId": 60,
+      "outputCount": 1,
+      "needsTable": true,
+      "ingredients": [
+        {
+          "blockId": 13,
+          "count": 4
+        }
+      ]
+    },
+    {
+      "id": "armor_diamond",
+      "name": "Perisai Berlian",
+      "outputBlockId": 61,
+      "outputCount": 1,
+      "needsTable": true,
+      "ingredients": [
+        {
+          "blockId": 24,
+          "count": 4
+        }
+      ]
+    },
+    {
+      "id": "dark_chest",
+      "name": "Peti Simpanan (Gelap)",
+      "outputBlockId": 52,
+      "outputCount": 1,
+      "needsTable": false,
+      "ingredients": [
+        {
+          "blockId": 39,
+          "count": 6
         }
       ]
     }

@@ -9,6 +9,7 @@ data class BlockMeta(
 object BlockCatalog {
     // Selari 100% dengan enum BlockId dalam C++ BlockRegistry.h
     val allPlaceable: List<BlockMeta> = listOf(
+        // Binaan & Alam Asas
         BlockMeta(5, 5, "Papan Kayu"),
         BlockMeta(39, 43, "Papan Gelap"),
         BlockMeta(1, 1, "Rumput"),
@@ -22,12 +23,14 @@ object BlockCatalog {
         BlockMeta(9, 10, "Bata Merah"),
         BlockMeta(18, 20, "Batu Bata"),
 
-        // Pakej 1: Utiliti Rumah & Teroka
+        // Utiliti Rumah, Storan & Relau
+        BlockMeta(52, 57, "Peti Simpanan"),
+        BlockMeta(53, 60, "Relau"),
+        BlockMeta(17, 19, "Meja Kerja"),
         BlockMeta(27, 30, "Pintu Kayu"),
         BlockMeta(29, 32, "Tangga Panjat"),
         BlockMeta(30, 33, "Katil"),
         BlockMeta(31, 35, "Pagar Kayu"),
-        BlockMeta(17, 19, "Meja Kerja"),
         BlockMeta(19, 21, "Rak Buku"),
 
         // Pencahayaan & Kaca
@@ -39,7 +42,13 @@ object BlockCatalog {
         BlockMeta(37, 41, "Kaca Merah"),
         BlockMeta(38, 42, "Kaca Kuning"),
 
-        // Pakej 2: Survival (Makanan, Pedang, Beliung, Baldi)
+        // Baju Perisai (Armor)
+        BlockMeta(58, 65, "Perisai Kulit"),
+        BlockMeta(59, 66, "Perisai Besi"),
+        BlockMeta(60, 67, "Perisai Emas"),
+        BlockMeta(61, 68, "Perisai Berlian"),
+
+        // Item Survival (Makanan, Senjata, Alatan, Baldi & Bahan Lebur)
         BlockMeta(43, 47, "Epal"),
         BlockMeta(44, 48, "Daging Panggang"),
         BlockMeta(45, 49, "Pedang Kayu"),
@@ -49,8 +58,10 @@ object BlockCatalog {
         BlockMeta(49, 53, "Beliung Berlian"),
         BlockMeta(50, 54, "Baldi Kosong"),
         BlockMeta(51, 55, "Baldi Air"),
+        BlockMeta(56, 63, "Arang"),
+        BlockMeta(57, 64, "Jongkong Besi"),
 
-        // Pakej 3: Hiasan, Kain & Galian
+        // Hiasan, Kain & Galian
         BlockMeta(32, 36, "Bunga Merah"),
         BlockMeta(33, 37, "Bunga Kuning"),
         BlockMeta(34, 38, "Rumput Liar"),
@@ -61,6 +72,8 @@ object BlockCatalog {
         BlockMeta(41, 45, "Kain Hijau"),
         BlockMeta(42, 46, "Kain Hitam"),
         BlockMeta(25, 27, "Salji"),
+        BlockMeta(54, 61, "Bijih Arang"),
+        BlockMeta(55, 62, "Bijih Besi"),
         BlockMeta(13, 14, "Blok Emas"),
         BlockMeta(24, 26, "Blok Berlian"),
         BlockMeta(14, 15, "Bijih Berlian"),
@@ -74,10 +87,29 @@ object BlockCatalog {
 
     fun nameOf(blockId: Int): String = byId[blockId]?.name ?: "Kosong"
 
+    fun isArmor(blockId: Int): Boolean = blockId in 58..61
+
+    fun armorTier(blockId: Int): Int = when (blockId) {
+        58 -> 1
+        59 -> 2
+        60 -> 3
+        61 -> 4
+        else -> 0
+    }
+
+    fun armorDefensePercent(blockId: Int): Int = when (blockId) {
+        58 -> 25
+        59 -> 50
+        60 -> 65
+        61 -> 80
+        else -> 0
+    }
+
     fun actionLabelOf(blockId: Int): String = when (blockId) {
         43, 44 -> "MAKAN"
         50 -> "CEDOK"
         51 -> "TUANG"
+        58, 59, 60, 61 -> "PAKAI"
         else -> "LETAK"
     }
 

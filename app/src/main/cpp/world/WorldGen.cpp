@@ -256,6 +256,10 @@ void WorldGen::generateChunk(Chunk& chunk) const {
                         blk = BLK_DIAMOND_ORE;
                     } else if (y <= 22 && (oreHash % 73u) == 0u) {
                         blk = BLK_GOLD;
+                    } else if (y <= 34 && (oreHash % 37u) == 0u) {
+                        blk = BLK_IRON_ORE;
+                    } else if (y <= 44 && (oreHash % 29u) == 0u) {
+                        blk = BLK_COAL_ORE;
                     } else if (y <= 28 && (oreHash % 41u) == 0u) {
                         blk = BLK_COBBLE;
                     } else {
@@ -428,7 +432,9 @@ void WorldGen::stampSpawnCottageIfOverlaps(Chunk& chunk) const {
     setIfLocal(5, baseY + 2, 5, BLK_TORCH);
     setIfLocal(2, baseY + 4, 2, BLK_GLOWSTONE);
     setIfLocal(1, baseY + 1, 1, BLK_CRAFTING_TABLE);
-    setIfLocal(3, baseY + 1, 1, BLK_BOOKSHELF);
+    setIfLocal(2, baseY + 1, 1, BLK_FURNACE);
+    setIfLocal(3, baseY + 1, 1, BLK_CHEST);
+    setIfLocal(3, baseY + 2, 1, BLK_BOOKSHELF);
     setIfLocal(1, baseY + 2, 1, BLK_TORCH);
 }
 

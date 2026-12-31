@@ -24,6 +24,10 @@ class VoxelSurfaceView @JvmOverloads constructor(
         fun onBlockEvents(events: IntArray)
     }
 
+    interface InteractionEventListener {
+        fun onInteractionEvents(events: IntArray)
+    }
+
     interface GameFeedbackListener {
         fun onSoundEvents(soundIds: IntArray)
         fun onVitalsUpdated(hp: Int, hunger: Int, mobCount: Int, damageFlash: Boolean)
@@ -32,6 +36,7 @@ class VoxelSurfaceView @JvmOverloads constructor(
     private val renderer: VoxelRenderer
     var statsListener: StatsListener? = null
     var blockEventListener: BlockEventListener? = null
+    var interactionEventListener: InteractionEventListener? = null
     var feedbackListener: GameFeedbackListener? = null
     @Volatile var inputEnabled: Boolean = false
     @Volatile var statsEnabled: Boolean = true
@@ -74,6 +79,9 @@ class VoxelSurfaceView @JvmOverloads constructor(
             },
             onBlockEvents = { evs ->
                 post { blockEventListener?.onBlockEvents(evs) }
+            },
+            onInteractionEvents = { evs ->
+                post { interactionEventListener?.onInteractionEvents(evs) }
             },
             onSoundEvents = { sfx ->
                 post { feedbackListener?.onSoundEvents(sfx) }
@@ -175,6 +183,7 @@ class VoxelSurfaceView @JvmOverloads constructor(
         private val shouldPollVitals: () -> Boolean,
         private val onStats: (Float, String, String, String) -> Unit,
         private val onBlockEvents: (IntArray) -> Unit,
+        private val onInteractionEvents: (IntArray) -> Unit,
         private val onSoundEvents: (IntArray) -> Unit,
         private val onVitals: (Int, Int, Int, Boolean) -> Unit
     ) : Renderer {
@@ -207,6 +216,11 @@ class VoxelSurfaceView @JvmOverloads constructor(
             val evs = NativeBridge.nativeDrainBlockEvents()
             if (evs != null && evs.isNotEmpty()) {
                 onBlockEvents(evs)
+            }
+
+            val ievs = NativeBridge.nativeDrainInteractionEvents()
+            if (ievs != null && ievs.isNotEmpty()) {
+                onInteractionEvents(ievs)
             }
 
             val sfx = NativeBridge.nativeDrainSoundEvents()

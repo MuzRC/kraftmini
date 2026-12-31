@@ -850,6 +850,26 @@ void GlRenderer::drawHeldItemPass(
         return;
     }
 
+    if (player.heldBlockId == ITEM_COAL || player.heldBlockId == ITEM_IRON_INGOT) {
+        if (player.heldBlockId == ITEM_COAL) {
+            appendSolidHand(-0.08f, 0.08f, -0.07f, 0.07f, -0.08f, 0.08f, 0.18f * L, 0.20f * L, 0.24f * L);
+        } else {
+            appendSolidHand(-0.055f, 0.055f, -0.035f, 0.045f, -0.12f, 0.12f, 0.80f * L, 0.84f * L, 0.90f * L);
+        }
+        flushItemBatch(viewProj, false, false);
+        return;
+    }
+
+    if (BlockRegistry::isArmor(player.heldBlockId)) {
+        const int t = BlockRegistry::armorTierOf(player.heldBlockId);
+        const float ar = (t == 4 ? 0.22f : (t == 3 ? 0.96f : (t == 2 ? 0.78f : 0.62f))) * L;
+        const float ag = (t == 4 ? 0.88f : (t == 3 ? 0.78f : (t == 2 ? 0.82f : 0.39f))) * L;
+        const float ab = (t == 4 ? 0.90f : (t == 3 ? 0.18f : (t == 2 ? 0.86f : 0.20f))) * L;
+        appendSolidHand(-0.11f, 0.11f, -0.11f, 0.12f, -0.055f, 0.055f, ar, ag, ab);
+        flushItemBatch(viewProj, false, false);
+        return;
+    }
+
     if (player.heldBlockId == ITEM_BUCKET_EMPTY || player.heldBlockId == ITEM_BUCKET_WATER) {
         appendSolidHand(-0.095f, 0.095f, -0.10f, 0.09f, -0.095f, 0.095f, 0.66f * L, 0.70f * L, 0.76f * L);
         if (player.heldBlockId == ITEM_BUCKET_WATER) {
@@ -1087,6 +1107,39 @@ void GlRenderer::drawFirstPersonOverlay(
             pushSolidBox(xf, -0.13f, 0.13f, -0.065f, 0.075f, -0.145f, 0.145f, 0.74f * L, 0.39f * L, 0.19f * L);
             pushSolidBox(xf, -0.04f, 0.04f, -0.03f,  0.04f,  -0.19f, -0.13f,  0.94f * L, 0.91f * L, 0.84f * L);
         }
+        flushItemBatch(fpProj, false, false);
+        return;
+    }
+
+    if (player.heldBlockId == ITEM_COAL || player.heldBlockId == ITEM_IRON_INGOT) {
+        auto xf = makeTransform(
+            0.44f + bobX + swingTx, -0.29f + bobY + swingTy, -0.88f + swingTz,
+            0.26f + swingRx, 0.62f + swingRy, -0.12f + swingRz
+        );
+        if (player.heldBlockId == ITEM_COAL) {
+            pushSolidBox(xf, -0.11f, 0.11f, -0.09f, 0.10f, -0.11f, 0.11f, 0.20f * L, 0.22f * L, 0.26f * L);
+            pushSolidBox(xf, -0.07f, 0.09f,  0.06f, 0.13f, -0.08f, 0.08f, 0.28f * L, 0.30f * L, 0.35f * L);
+        } else {
+            pushSolidBox(xf, -0.08f, 0.08f, -0.045f, 0.055f, -0.17f, 0.17f, 0.78f * L, 0.82f * L, 0.88f * L);
+            pushSolidBox(xf, -0.065f, 0.065f, 0.045f, 0.075f, -0.14f, 0.14f, 0.92f * L, 0.95f * L, 0.98f * L);
+        }
+        flushItemBatch(fpProj, false, false);
+        return;
+    }
+
+    if (BlockRegistry::isArmor(player.heldBlockId)) {
+        const int t = BlockRegistry::armorTierOf(player.heldBlockId);
+        const float ar = (t == 4 ? 0.22f : (t == 3 ? 0.96f : (t == 2 ? 0.78f : 0.62f))) * L;
+        const float ag = (t == 4 ? 0.88f : (t == 3 ? 0.78f : (t == 2 ? 0.82f : 0.39f))) * L;
+        const float ab = (t == 4 ? 0.90f : (t == 3 ? 0.18f : (t == 2 ? 0.86f : 0.20f))) * L;
+        auto xf = makeTransform(
+            0.44f + bobX + swingTx, -0.29f + bobY + swingTy, -0.88f + swingTz,
+            0.16f + swingRx, 0.56f + swingRy, -0.06f + swingRz
+        );
+        // Model baju perisai 3D di tangan
+        pushSolidBox(xf, -0.13f, 0.13f, -0.13f, 0.13f, -0.06f, 0.06f, ar, ag, ab);
+        pushSolidBox(xf, -0.19f, -0.11f, 0.02f, 0.13f, -0.065f, 0.065f, ar * 0.92f, ag * 0.92f, ab * 0.92f);
+        pushSolidBox(xf,  0.11f,  0.19f, 0.02f, 0.13f, -0.065f, 0.065f, ar * 0.92f, ag * 0.92f, ab * 0.92f);
         flushItemBatch(fpProj, false, false);
         return;
     }

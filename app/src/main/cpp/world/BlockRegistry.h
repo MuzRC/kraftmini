@@ -53,7 +53,7 @@ enum BlockId : uint8_t {
     BLK_WOOL_GREEN       = 41,
     BLK_WOOL_BLACK       = 42,
 
-    // Pakej 2: Item Pegangan Survival (Makanan, Pedang, Beliung, Baldi)
+    // Pakej 2: Item Pegangan Survival
     ITEM_APPLE           = 43,
     ITEM_COOKED_MEAT     = 44,
     ITEM_SWORD_WOOD      = 45,
@@ -64,7 +64,19 @@ enum BlockId : uint8_t {
     ITEM_BUCKET_EMPTY    = 50,
     ITEM_BUCKET_WATER    = 51,
 
-    BLK_COUNT            = 52
+    // Pakej v1.5: Peti Simpanan, Relau, Bijih/Bahan & Baju Perisai
+    BLK_CHEST            = 52,
+    BLK_FURNACE          = 53,
+    BLK_COAL_ORE         = 54,
+    BLK_IRON_ORE         = 55,
+    ITEM_COAL            = 56,
+    ITEM_IRON_INGOT      = 57,
+    ITEM_ARMOR_LEATHER   = 58,
+    ITEM_ARMOR_IRON      = 59,
+    ITEM_ARMOR_GOLD      = 60,
+    ITEM_ARMOR_DIAMOND   = 61,
+
+    BLK_COUNT            = 62
 };
 
 enum FaceDir : int {
@@ -112,6 +124,8 @@ public:
     static bool isFood(uint8_t blockId);
     static bool isSword(uint8_t blockId);
     static bool isPickaxe(uint8_t blockId);
+    static bool isArmor(uint8_t blockId);
+    static int armorTierOf(uint8_t itemId);
     static int attackDamage(uint8_t heldId, bool creative);
     static int foodRestoreHunger(uint8_t itemId);
     static int foodRestoreHp(uint8_t itemId);

@@ -59,7 +59,19 @@ const BlockDef kBlockDefs[BLK_COUNT] = {
     {"Beliung Batu",     52,  52,  52,   false, true,   false,  0,    1,     false,  ITEM_PICKAXE_STONE},  // 48
     {"Beliung Berlian",  53,  53,  53,   false, true,   false,  0,    1,     false,  ITEM_PICKAXE_DIAMOND},// 49
     {"Baldi Kosong",     54,  54,  54,   false, true,   false,  0,    1,     false,  ITEM_BUCKET_EMPTY},   // 50
-    {"Baldi Air",        55,  55,  55,   false, true,   false,  0,    1,     false,  ITEM_BUCKET_WATER}    // 51
+    {"Baldi Air",        55,  55,  55,   false, true,   false,  0,    1,     false,  ITEM_BUCKET_WATER},   // 51
+
+    // Pakej v1.5: Peti Simpanan, Relau, Bijih & Baju Perisai
+    {"Peti Simpanan",    56,  56,  57,   true,  false,  false,  0,    15,    false,  BLK_CHEST},           // 52
+    {"Relau",            59,  59,  60,   true,  false,  false,  12,   15,    false,  BLK_FURNACE},         // 53
+    {"Bijih Arang",      61,  61,  61,   true,  false,  false,  0,    15,    false,  ITEM_COAL},           // 54
+    {"Bijih Besi",       62,  62,  62,   true,  false,  false,  0,    15,    false,  BLK_IRON_ORE},        // 55
+    {"Arang",            63,  63,  63,   false, true,   false,  0,    1,     false,  ITEM_COAL},           // 56
+    {"Jongkong Besi",    64,  64,  64,   false, true,   false,  0,    1,     false,  ITEM_IRON_INGOT},     // 57
+    {"Perisai Kulit",    65,  65,  65,   false, true,   false,  0,    1,     false,  ITEM_ARMOR_LEATHER},  // 58
+    {"Perisai Besi",     66,  66,  66,   false, true,   false,  0,    1,     false,  ITEM_ARMOR_IRON},     // 59
+    {"Perisai Emas",     67,  67,  67,   false, true,   false,  0,    1,     false,  ITEM_ARMOR_GOLD},     // 60
+    {"Perisai Berlian",  68,  68,  68,   false, true,   false,  0,    1,     false,  ITEM_ARMOR_DIAMOND}   // 61
 };
 
 } // namespace
@@ -81,10 +93,19 @@ uint8_t BlockRegistry::lightEmission(uint8_t blockId) { return get(blockId).ligh
 uint8_t BlockRegistry::lightAttenuation(uint8_t blockId) { return get(blockId).lightAtten; }
 bool BlockRegistry::isCustomProp(uint8_t blockId) { return get(blockId).customProp; }
 uint8_t BlockRegistry::survivalDrop(uint8_t blockId) { return get(blockId).survivalDropId; }
+
 bool BlockRegistry::isPlaceableBlock(uint8_t blockId) {
-    return blockId > BLK_AIR && blockId < ITEM_APPLE && blockId != BLK_BEDROCK && blockId != BLK_DOOR_OPEN;
+    if (blockId == BLK_AIR || blockId == BLK_BEDROCK || blockId == BLK_DOOR_OPEN || blockId >= BLK_COUNT) {
+        return false;
+    }
+    return !isHandheldItem(blockId);
 }
-bool BlockRegistry::isHandheldItem(uint8_t blockId) { return blockId >= ITEM_APPLE && blockId < BLK_COUNT; }
+
+bool BlockRegistry::isHandheldItem(uint8_t blockId) {
+    return (blockId >= ITEM_APPLE && blockId <= ITEM_BUCKET_WATER) ||
+           (blockId >= ITEM_COAL && blockId < BLK_COUNT);
+}
+
 bool BlockRegistry::isCrossPlant(uint8_t blockId) {
     return blockId == BLK_FLOWER_RED || blockId == BLK_FLOWER_YELLOW || blockId == BLK_TALL_GRASS;
 }
@@ -100,6 +121,18 @@ bool BlockRegistry::isSword(uint8_t blockId) {
 }
 bool BlockRegistry::isPickaxe(uint8_t blockId) {
     return blockId == ITEM_PICKAXE_STONE || blockId == ITEM_PICKAXE_DIAMOND;
+}
+bool BlockRegistry::isArmor(uint8_t blockId) {
+    return blockId >= ITEM_ARMOR_LEATHER && blockId <= ITEM_ARMOR_DIAMOND;
+}
+int BlockRegistry::armorTierOf(uint8_t itemId) {
+    switch (itemId) {
+        case ITEM_ARMOR_LEATHER: return 1;
+        case ITEM_ARMOR_IRON:    return 2;
+        case ITEM_ARMOR_GOLD:    return 3;
+        case ITEM_ARMOR_DIAMOND: return 4;
+        default:                 return 0;
+    }
 }
 int BlockRegistry::attackDamage(uint8_t heldId, bool creative) {
     switch (heldId) {

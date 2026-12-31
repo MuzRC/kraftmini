@@ -220,6 +220,13 @@ Java_com_muz_kraftmini_NativeBridge_nativeSetSelectedBlock(JNIEnv*, jobject, jin
 }
 
 JNIEXPORT void JNICALL
+Java_com_muz_kraftmini_NativeBridge_nativeSetArmorTier(JNIEnv*, jobject, jint tier) {
+    if (auto eng = getEngine()) {
+        eng->setArmorTier(tier);
+    }
+}
+
+JNIEXPORT void JNICALL
 Java_com_muz_kraftmini_NativeBridge_nativeBreakTargetBlock(JNIEnv*, jobject) {
     if (auto eng = getEngine()) {
         eng->requestBreakBlock();
@@ -295,6 +302,19 @@ Java_com_muz_kraftmini_NativeBridge_nativeGetVitals(JNIEnv* env, jobject) {
     jintArray arr = env->NewIntArray(4);
     if (!arr) return nullptr;
     env->SetIntArrayRegion(arr, 0, 4, reinterpret_cast<const jint*>(vit.data()));
+    return arr;
+}
+
+JNIEXPORT jintArray JNICALL
+Java_com_muz_kraftmini_NativeBridge_nativeDrainInteractionEvents(JNIEnv* env, jobject) {
+    auto eng = getEngine();
+    if (!eng) return nullptr;
+    const std::vector<int> evs = eng->drainInteractionEvents();
+    if (evs.empty()) return nullptr;
+
+    jintArray arr = env->NewIntArray(static_cast<jsize>(evs.size()));
+    if (!arr) return nullptr;
+    env->SetIntArrayRegion(arr, 0, static_cast<jsize>(evs.size()), reinterpret_cast<const jint*>(evs.data()));
     return arr;
 }
 
