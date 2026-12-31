@@ -6,12 +6,14 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.View
 
 /**
  * Paparan bar Nyawa (10 Hati piksel) & Lapar (10 Ikon Makanan piksel) untuk mod Survival.
- * Dilukis terus dengan Bitmap piksel 9x9 tanpa bergantung pada fon emoji Android 8.
+ * Gaya Gelap Moden (HUD Bersih): kapsul gelap separa lutsinar di belakang ikon supaya jelas
+ * di atas mana-mana rupa bumi 3D, sambil mengekalkan 0-alokasi dalam onDraw().
  */
 class VitalsBarView @JvmOverloads constructor(
     context: Context,
@@ -21,11 +23,21 @@ class VitalsBarView @JvmOverloads constructor(
     private var hp: Int = 20
     private var hunger: Int = 20
 
-    private val paint = Paint().apply {
+    private val bmpPaint = Paint().apply {
         isFilterBitmap = false
         isAntiAlias = false
     }
+    private val pillBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.argb(122, 10, 15, 23)
+    }
+    private val pillStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        color = Color.argb(56, 226, 232, 240)
+    }
+
     private val dstRect = Rect()
+    private val pillRect = RectF()
 
     private val heartFull: Bitmap = createHeartBitmap(2)
     private val heartHalf: Bitmap = createHeartBitmap(1)
@@ -47,8 +59,8 @@ class VitalsBarView @JvmOverloads constructor(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val d = resources.displayMetrics.density
-        val desiredW = (260f * d).toInt()
-        val desiredH = (16f * d).toInt()
+        val desiredW = (264f * d).toInt()
+        val desiredH = (18f * d).toInt()
         setMeasuredDimension(
             resolveSize(desiredW, widthMeasureSpec),
             resolveSize(desiredH, heightMeasureSpec)
@@ -58,11 +70,27 @@ class VitalsBarView @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val d = resources.displayMetrics.density
-        val iconPx = (11.5f * d).toInt().coerceAtLeast(10)
+        val iconPx = (11f * d).toInt().coerceAtLeast(10)
         val gapPx = (1f * d).toInt().coerceAtLeast(1)
+        val padX = 4.5f * d
+        val padY = 2.5f * d
+        val radius = height * 0.5f
         val topY = (height - iconPx) / 2
+        val groupW = 10 * iconPx + 9 * gapPx
+        val strokeW = (0.8f * d).coerceAtLeast(1f)
+        pillStrokePaint.strokeWidth = strokeW
 
-        // 10 Hati di sebelah kiri
+        // Kapsul kiri (Nyawa)
+        val leftStartX = padX.toInt()
+        pillRect.set(
+            strokeW * 0.5f,
+            (topY - padY).coerceAtLeast(strokeW * 0.5f),
+            leftStartX + groupW + padX,
+            (topY + iconPx + padY).coerceAtMost(height - strokeW * 0.5f)
+        )
+        canvas.drawRoundRect(pillRect, radius, radius, pillBgPaint)
+        canvas.drawRoundRect(pillRect, radius, radius, pillStrokePaint)
+
         for (i in 0 until 10) {
             val threshold = (i + 1) * 2
             val bmp = when {
@@ -70,13 +98,23 @@ class VitalsBarView @JvmOverloads constructor(
                 hp == threshold - 1 -> heartHalf
                 else -> heartEmpty
             }
-            val x = i * (iconPx + gapPx)
+            val x = leftStartX + i * (iconPx + gapPx)
             dstRect.set(x, topY, x + iconPx, topY + iconPx)
-            canvas.drawBitmap(bmp, null, dstRect, paint)
+            canvas.drawBitmap(bmp, null, dstRect, bmpPaint)
         }
 
-        // 10 Ikon Makanan di sebelah kanan (dari kanan ke kiri gaya Minecraft)
-        val rightEdge = width
+        // Kapsul kanan (Lapar — dari kanan ke kiri gaya Minecraft)
+        val rightEndX = width - padX.toInt()
+        val rightGroupLeft = rightEndX - groupW
+        pillRect.set(
+            rightGroupLeft - padX,
+            (topY - padY).coerceAtLeast(strokeW * 0.5f),
+            width - strokeW * 0.5f,
+            (topY + iconPx + padY).coerceAtMost(height - strokeW * 0.5f)
+        )
+        canvas.drawRoundRect(pillRect, radius, radius, pillBgPaint)
+        canvas.drawRoundRect(pillRect, radius, radius, pillStrokePaint)
+
         for (i in 0 until 10) {
             val threshold = (i + 1) * 2
             val bmp = when {
@@ -84,9 +122,9 @@ class VitalsBarView @JvmOverloads constructor(
                 hunger == threshold - 1 -> foodHalf
                 else -> foodEmpty
             }
-            val x = rightEdge - (i + 1) * (iconPx + gapPx)
+            val x = rightEndX - (i + 1) * iconPx - i * gapPx
             dstRect.set(x, topY, x + iconPx, topY + iconPx)
-            canvas.drawBitmap(bmp, null, dstRect, paint)
+            canvas.drawBitmap(bmp, null, dstRect, bmpPaint)
         }
     }
 
@@ -103,10 +141,11 @@ class VitalsBarView @JvmOverloads constructor(
             "....X...."
         )
         val bmp = Bitmap.createBitmap(9, 9, Bitmap.Config.ARGB_8888)
-        val border = Color.rgb(34, 10, 12)
-        val redHi = Color.rgb(255, 88, 88)
-        val redFill = Color.rgb(224, 34, 38)
-        val emptyFill = Color.argb(175, 42, 44, 48)
+        val border = Color.rgb(24, 10, 16)
+        val redHi = Color.rgb(253, 164, 175)
+        val redFill = Color.rgb(244, 63, 94)
+        val redShade = Color.rgb(190, 18, 60)
+        val emptyFill = Color.argb(155, 51, 65, 85)
 
         for (y in 0 until 9) {
             for (x in 0 until 9) {
@@ -121,6 +160,7 @@ class VitalsBarView @JvmOverloads constructor(
                     val col = when {
                         !filled -> emptyFill
                         (x == 2 && y == 2) -> redHi
+                        (y >= 5 || x >= 6) -> redShade
                         else -> redFill
                     }
                     bmp.setPixel(x, y, col)
@@ -143,11 +183,12 @@ class VitalsBarView @JvmOverloads constructor(
             "........."
         )
         val bmp = Bitmap.createBitmap(9, 9, Bitmap.Config.ARGB_8888)
-        val border = Color.rgb(42, 24, 12)
-        val meatHi = Color.rgb(232, 162, 74)
-        val meatFill = Color.rgb(198, 114, 46)
-        val bone = Color.rgb(236, 228, 206)
-        val emptyFill = Color.argb(175, 46, 44, 42)
+        val border = Color.rgb(34, 20, 10)
+        val meatHi = Color.rgb(253, 211, 102)
+        val meatFill = Color.rgb(217, 119, 6)
+        val meatShade = Color.rgb(161, 78, 12)
+        val bone = Color.rgb(241, 245, 249)
+        val emptyFill = Color.argb(155, 51, 65, 85)
 
         for (y in 0 until 9) {
             for (x in 0 until 9) {
@@ -164,6 +205,7 @@ class VitalsBarView @JvmOverloads constructor(
                         !filled -> emptyFill
                         isBone -> bone
                         (x == 4 && y == 2) -> meatHi
+                        (y == 4 && !isBone) -> meatShade
                         else -> meatFill
                     }
                     bmp.setPixel(x, y, col)

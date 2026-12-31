@@ -11,7 +11,7 @@
         android:layout_height="match_parent" />
 
     <!-- =================================================================== -->
-    <!-- LAPISAN HUD PERMAINAN (Tersembunyi semasa di Menu Utama)            -->
+    <!-- LAPISAN HUD PERMAINAN — GAYA GELAP MODEN (HUD BERSIH)               -->
     <!-- =================================================================== -->
     <FrameLayout
         android:id="@+id/gameHudLayer"
@@ -24,12 +24,12 @@
             android:id="@+id/damageFlashOverlay"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:background="#55D32F2F"
+            android:background="#4DDC2626"
             android:clickable="false"
             android:focusable="false"
             android:visibility="gone" />
 
-        <!-- Tanda sasar tengah (+) -->
+        <!-- Tanda sasar tengah (+) yang nipis & bersih -->
         <TextView
             android:id="@+id/tvCrosshair"
             android:layout_width="wrap_content"
@@ -37,33 +37,36 @@
             android:layout_gravity="center"
             android:clickable="false"
             android:focusable="false"
-            android:shadowColor="#CC000000"
-            android:shadowDx="1"
+            android:shadowColor="#B3000000"
+            android:shadowDx="0"
             android:shadowDy="1"
             android:shadowRadius="2"
             android:text="+"
-            android:textColor="#EEFFFFFF"
-            android:textSize="26sp"
-            android:textStyle="bold" />
+            android:textColor="#D9F8FAFC"
+            android:textSize="22sp" />
 
-        <!-- Panel diagnostik kiri atas (boleh sorok dalam Tetapan) -->
+        <!-- Panel diagnostik kiri atas (gelap lutsinar padat, boleh sorok dalam Tetapan) -->
         <LinearLayout
             android:id="@+id/debugStatsPanel"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="top|start"
-            android:layout_margin="8dp"
+            android:layout_margin="10dp"
             android:background="@drawable/bg_hud_panel"
             android:orientation="vertical"
-            android:padding="7dp">
+            android:paddingStart="10dp"
+            android:paddingTop="7dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="7dp">
 
             <TextView
                 android:id="@+id/tvTitleVersion"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:letterSpacing="0.04"
                 android:text="KraftMini"
-                android:textColor="#FFFFFFFF"
-                android:textSize="12sp"
+                android:textColor="#FFF8FAFC"
+                android:textSize="11sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -72,80 +75,83 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:text="FPS: -- | XYZ: 0.0, 0.0, 0.0"
-                android:textColor="#FF81C784"
-                android:textSize="11sp"
+                android:textColor="#FF34D399"
+                android:textSize="10.5sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/tvWorldStats"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
+                android:layout_marginTop="1dp"
                 android:text="Chunk: -- | 06:00 | Sasar: -"
-                android:textColor="#FFFFE082"
+                android:textColor="#FFFCD34D"
                 android:textSize="10sp" />
 
             <TextView
                 android:id="@+id/tvDeviceInfo"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
+                android:layout_marginTop="1dp"
                 android:maxWidth="245dp"
                 android:text="GPU: Mengesan..."
-                android:textColor="#FFDDE6F0"
+                android:textColor="#FF94A3B8"
                 android:textSize="9sp" />
         </LinearLayout>
 
-        <!-- Panel butang kanan atas yang ringkas & kemas -->
+        <!-- Bar cip kawalan kanan atas (gaya pil moden lutsinar) -->
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="top|end"
-            android:layout_margin="8dp"
+            android:layout_margin="10dp"
             android:orientation="horizontal">
 
             <Button
                 android:id="@+id/btnTimeCycle"
                 android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:layout_marginEnd="5dp"
-                android:background="@drawable/bg_hud_button_secondary"
-                android:minWidth="52dp"
-                android:paddingStart="8dp"
-                android:paddingEnd="8dp"
+                android:layout_height="34dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_hud_pill"
+                android:minWidth="54dp"
+                android:paddingStart="11dp"
+                android:paddingEnd="11dp"
+                android:stateListAnimator="@null"
                 android:text="Auto"
                 android:textAllCaps="false"
-                android:textColor="#FFFFCC80"
+                android:textColor="#FFFCD34D"
                 android:textSize="11sp"
                 android:textStyle="bold" />
 
             <Button
                 android:id="@+id/btnFlyToggle"
                 android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:layout_marginEnd="5dp"
-                android:background="@drawable/bg_hud_button_secondary"
-                android:minWidth="56dp"
-                android:paddingStart="8dp"
-                android:paddingEnd="8dp"
+                android:layout_height="34dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_hud_pill"
+                android:minWidth="58dp"
+                android:paddingStart="11dp"
+                android:paddingEnd="11dp"
+                android:stateListAnimator="@null"
                 android:text="Jalan"
                 android:textAllCaps="false"
-                android:textColor="#FF80DEEA"
+                android:textColor="#FF38BDF8"
                 android:textSize="11sp"
                 android:textStyle="bold" />
 
             <Button
                 android:id="@+id/btnPauseGame"
-                android:layout_width="44dp"
-                android:layout_height="36dp"
-                android:background="@drawable/bg_hud_button_secondary"
+                android:layout_width="40dp"
+                android:layout_height="34dp"
+                android:background="@drawable/bg_hud_pill"
+                android:stateListAnimator="@null"
                 android:text="||"
-                android:textColor="#FFFFFFFF"
-                android:textSize="13sp"
+                android:textColor="#FFF8FAFC"
+                android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- D-Pad kiri bawah gaya Minecraft PE -->
+        <!-- D-Pad kiri bawah (lutsinar nipis supaya dunia 3D kekal luas) -->
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -160,9 +166,10 @@
                 android:layout_width="52dp"
                 android:layout_height="52dp"
                 android:background="@drawable/bg_control_btn"
+                android:stateListAnimator="@null"
                 android:text="▲"
-                android:textColor="#FFFFFFFF"
-                android:textSize="20sp" />
+                android:textColor="#E6F8FAFC"
+                android:textSize="18sp" />
 
             <LinearLayout
                 android:layout_width="wrap_content"
@@ -177,9 +184,10 @@
                     android:layout_width="52dp"
                     android:layout_height="52dp"
                     android:background="@drawable/bg_control_btn"
+                    android:stateListAnimator="@null"
                     android:text="◀"
-                    android:textColor="#FFFFFFFF"
-                    android:textSize="20sp" />
+                    android:textColor="#E6F8FAFC"
+                    android:textSize="18sp" />
 
                 <View
                     android:id="@+id/dpadCenterGap"
@@ -191,9 +199,10 @@
                     android:layout_width="52dp"
                     android:layout_height="52dp"
                     android:background="@drawable/bg_control_btn"
+                    android:stateListAnimator="@null"
                     android:text="▶"
-                    android:textColor="#FFFFFFFF"
-                    android:textSize="20sp" />
+                    android:textColor="#E6F8FAFC"
+                    android:textSize="18sp" />
             </LinearLayout>
 
             <Button
@@ -201,9 +210,10 @@
                 android:layout_width="52dp"
                 android:layout_height="52dp"
                 android:background="@drawable/bg_control_btn"
+                android:stateListAnimator="@null"
                 android:text="▼"
-                android:textColor="#FFFFFFFF"
-                android:textSize="20sp" />
+                android:textColor="#E6F8FAFC"
+                android:textSize="18sp" />
         </LinearLayout>
 
         <!-- Kawalan kanan bawah: PECAH, LETAK + LOMPAT/NAIK & TURUN -->
@@ -212,7 +222,7 @@
             android:layout_height="wrap_content"
             android:layout_gravity="bottom|end"
             android:layout_marginEnd="12dp"
-            android:layout_marginBottom="14dp"
+            android:layout_marginBottom="12dp"
             android:gravity="bottom|end"
             android:orientation="vertical">
 
@@ -228,9 +238,10 @@
                     android:layout_height="50dp"
                     android:layout_marginEnd="6dp"
                     android:background="@drawable/bg_action_break"
+                    android:stateListAnimator="@null"
                     android:text="PECAH"
                     android:textAllCaps="false"
-                    android:textColor="#FFFFFFFF"
+                    android:textColor="#FFFECACA"
                     android:textSize="11sp"
                     android:textStyle="bold" />
 
@@ -239,9 +250,10 @@
                     android:layout_width="60dp"
                     android:layout_height="50dp"
                     android:background="@drawable/bg_action_place"
+                    android:stateListAnimator="@null"
                     android:text="LETAK"
                     android:textAllCaps="false"
-                    android:textColor="#FFFFFFFF"
+                    android:textColor="#FFD1FAE5"
                     android:textSize="11sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -257,9 +269,10 @@
                     android:layout_height="56dp"
                     android:layout_marginEnd="6dp"
                     android:background="@drawable/bg_control_btn"
+                    android:stateListAnimator="@null"
                     android:text="TURUN"
                     android:textAllCaps="false"
-                    android:textColor="#FFFFFFFF"
+                    android:textColor="#FFE2E8F0"
                     android:textSize="11sp"
                     android:textStyle="bold"
                     android:visibility="gone" />
@@ -269,15 +282,16 @@
                     android:layout_width="68dp"
                     android:layout_height="56dp"
                     android:background="@drawable/bg_control_btn"
+                    android:stateListAnimator="@null"
                     android:text="LOMPAT"
                     android:textAllCaps="false"
-                    android:textColor="#FFFFFFFF"
+                    android:textColor="#FFF8FAFC"
                     android:textSize="11sp"
                     android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Hotbar 9 slot + butang Beg (...) di bawah tengah -->
+        <!-- Dok terapung Hotbar 9 slot + butang Beg (...) di bawah tengah -->
         <LinearLayout
             android:id="@+id/hotbarBottomBox"
             android:layout_width="wrap_content"
@@ -291,32 +305,36 @@
 
             <com.muz.kraftmini.ui.VitalsBarView
                 android:id="@+id/vitalsBarView"
-                android:layout_width="256dp"
-                android:layout_height="15dp"
-                android:layout_marginBottom="3dp"
+                android:layout_width="264dp"
+                android:layout_height="18dp"
+                android:layout_marginBottom="4dp"
                 android:visibility="gone" />
 
             <TextView
                 android:id="@+id/tvSelectedBlockName"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="4dp"
-                android:background="@drawable/bg_hud_panel"
-                android:paddingStart="8dp"
+                android:layout_marginBottom="5dp"
+                android:background="@drawable/bg_hud_pill"
+                android:paddingStart="10dp"
                 android:paddingTop="2dp"
-                android:paddingEnd="8dp"
+                android:paddingEnd="10dp"
                 android:paddingBottom="2dp"
                 android:text="Papan Kayu"
-                android:textColor="#FFE3F2FD"
-                android:textSize="10sp" />
+                android:textColor="#FFE2E8F0"
+                android:textSize="10sp"
+                android:textStyle="bold" />
 
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:background="@drawable/bg_hud_panel"
+                android:background="@drawable/bg_hud_dock"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:padding="4dp">
+                android:paddingStart="5dp"
+                android:paddingTop="4dp"
+                android:paddingEnd="5dp"
+                android:paddingBottom="4dp">
 
                 <HorizontalScrollView
                     android:layout_width="0dp"
@@ -335,69 +353,83 @@
                     android:id="@+id/btnOpenBag"
                     android:layout_width="36dp"
                     android:layout_height="34dp"
-                    android:layout_marginStart="4dp"
+                    android:layout_marginStart="5dp"
                     android:background="@drawable/bg_hud_button_secondary"
-                    android:text="..."
-                    android:textColor="#FFFFEE58"
-                    android:textSize="15sp"
+                    android:stateListAnimator="@null"
+                    android:text="•••"
+                    android:textColor="#FFFBBF24"
+                    android:textSize="12sp"
                     android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
     </FrameLayout>
 
     <!-- =================================================================== -->
-    <!-- LAPISAN MENU UTAMA (Muncul terus bila app dibuka)                   -->
+    <!-- LAPISAN MENU UTAMA — KAD KACA OBSIDIAN MODEN                        -->
     <!-- =================================================================== -->
     <FrameLayout
         android:id="@+id/mainMenuOverlay"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#590B1118"
+        android:background="#66060A10"
         android:clickable="true"
         android:focusable="true">
 
         <!-- Kad Menu Utama -->
         <LinearLayout
             android:id="@+id/cardMainMenu"
-            android:layout_width="340dp"
+            android:layout_width="348dp"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
             android:background="@drawable/bg_menu_card"
             android:gravity="center_horizontal"
             android:orientation="vertical"
-            android:padding="20dp">
+            android:paddingStart="22dp"
+            android:paddingTop="20dp"
+            android:paddingEnd="22dp"
+            android:paddingBottom="20dp">
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:letterSpacing="0.14"
                 android:shadowColor="#CC000000"
-                android:shadowDx="2"
+                android:shadowDx="0"
                 android:shadowDy="2"
-                android:shadowRadius="4"
+                android:shadowRadius="6"
                 android:text="KRAFTMINI"
-                android:textColor="#FF81C784"
-                android:textSize="30sp"
+                android:textColor="#FF34D399"
+                android:textSize="28sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/tvMenuVersion"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="16dp"
+                android:layout_marginTop="2dp"
                 android:text="Edisi Ringan Android 8"
-                android:textColor="#FFDDE6F0"
-                android:textSize="12sp" />
+                android:textColor="#FF94A3B8"
+                android:textSize="11.5sp" />
+
+            <View
+                android:layout_width="140dp"
+                android:layout_height="2dp"
+                android:layout_marginTop="10dp"
+                android:layout_marginBottom="16dp"
+                android:background="@drawable/bg_accent_line" />
 
             <Button
                 android:id="@+id/btnMenuPlay"
                 android:layout_width="match_parent"
                 android:layout_height="46dp"
-                android:layout_marginBottom="8dp"
+                android:layout_marginBottom="10dp"
                 android:background="@drawable/bg_hud_button"
+                android:letterSpacing="0.04"
+                android:stateListAnimator="@null"
                 android:text="SAMBUNG MAIN"
                 android:textAllCaps="false"
                 android:textColor="#FFFFFFFF"
-                android:textSize="15sp"
+                android:textSize="14.5sp"
                 android:textStyle="bold" />
 
             <LinearLayout
@@ -410,13 +442,14 @@
                     android:id="@+id/btnMenuWorldList"
                     android:layout_width="0dp"
                     android:layout_height="42dp"
-                    android:layout_marginEnd="6dp"
+                    android:layout_marginEnd="8dp"
                     android:layout_weight="1"
                     android:background="@drawable/bg_hud_button_secondary"
-                    android:text="SENARAI DUNIA"
+                    android:stateListAnimator="@null"
+                    android:text="Senarai Dunia"
                     android:textAllCaps="false"
-                    android:textColor="#FFFFE082"
-                    android:textSize="12sp"
+                    android:textColor="#FFFCD34D"
+                    android:textSize="12.5sp"
                     android:textStyle="bold" />
 
                 <Button
@@ -425,10 +458,11 @@
                     android:layout_height="42dp"
                     android:layout_weight="1"
                     android:background="@drawable/bg_hud_button_secondary"
-                    android:text="DUNIA BARU"
+                    android:stateListAnimator="@null"
+                    android:text="+ Dunia Baru"
                     android:textAllCaps="false"
-                    android:textColor="#FFA5D6A7"
-                    android:textSize="12sp"
+                    android:textColor="#FF6EE7B7"
+                    android:textSize="12.5sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -440,26 +474,28 @@
                 <Button
                     android:id="@+id/btnMenuSettings"
                     android:layout_width="0dp"
-                    android:layout_height="42dp"
-                    android:layout_marginEnd="6dp"
+                    android:layout_height="40dp"
+                    android:layout_marginEnd="8dp"
                     android:layout_weight="1"
                     android:background="@drawable/bg_hud_button_secondary"
-                    android:text="TETAPAN"
+                    android:stateListAnimator="@null"
+                    android:text="Tetapan"
                     android:textAllCaps="false"
-                    android:textColor="#FFFFFFFF"
-                    android:textSize="13sp"
+                    android:textColor="#FFE2E8F0"
+                    android:textSize="12.5sp"
                     android:textStyle="bold" />
 
                 <Button
                     android:id="@+id/btnMenuCheckUpdate"
                     android:layout_width="0dp"
-                    android:layout_height="42dp"
+                    android:layout_height="40dp"
                     android:layout_weight="1"
                     android:background="@drawable/bg_hud_button_secondary"
+                    android:stateListAnimator="@null"
                     android:text="@string/btn_check_update"
                     android:textAllCaps="false"
-                    android:textColor="#FF80DEEA"
-                    android:textSize="13sp"
+                    android:textColor="#FF38BDF8"
+                    android:textSize="12.5sp"
                     android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
@@ -467,18 +503,17 @@
         <!-- Kad Senarai Dunia Tersimpan -->
         <LinearLayout
             android:id="@+id/cardWorldList"
-            android:layout_width="420dp"
-            android:layout_height="330dp"
+            android:layout_width="436dp"
+            android:layout_height="336dp"
             android:layout_gravity="center"
             android:background="@drawable/bg_menu_card"
             android:orientation="vertical"
-            android:padding="16dp"
+            android:padding="18dp"
             android:visibility="gone">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="10dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -486,9 +521,10 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
+                    android:letterSpacing="0.03"
                     android:text="Dunia Tersimpan"
-                    android:textColor="#FFFFE082"
-                    android:textSize="18sp"
+                    android:textColor="#FFF8FAFC"
+                    android:textSize="17sp"
                     android:textStyle="bold" />
 
                 <Button
@@ -496,25 +532,35 @@
                     android:layout_width="wrap_content"
                     android:layout_height="34dp"
                     android:background="@drawable/bg_hud_button"
-                    android:paddingStart="10dp"
-                    android:paddingEnd="10dp"
-                    android:text="+ Baru"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:stateListAnimator="@null"
+                    android:text="+ Dunia Baru"
                     android:textAllCaps="false"
                     android:textColor="#FFFFFFFF"
                     android:textSize="12sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="10dp"
+                android:layout_marginBottom="10dp"
+                android:background="#26FFFFFF" />
+
             <ScrollView
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
-                android:layout_weight="1">
+                android:layout_weight="1"
+                android:fadeScrollbars="false">
 
                 <LinearLayout
                     android:id="@+id/worldListContainer"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical" />
+                    android:orientation="vertical"
+                    android:paddingEnd="4dp" />
             </ScrollView>
 
             <Button
@@ -523,55 +569,66 @@
                 android:layout_height="38dp"
                 android:layout_marginTop="10dp"
                 android:background="@drawable/bg_hud_button_secondary"
+                android:stateListAnimator="@null"
                 android:text="Kembali ke Menu Utama"
                 android:textAllCaps="false"
-                android:textColor="#FFFFFFFF"
-                android:textSize="13sp" />
+                android:textColor="#FFE2E8F0"
+                android:textSize="12.5sp"
+                android:textStyle="bold" />
         </LinearLayout>
 
         <!-- Kad Cipta Dunia Baharu -->
         <LinearLayout
             android:id="@+id/cardNewWorld"
-            android:layout_width="380dp"
+            android:layout_width="392dp"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
             android:background="@drawable/bg_menu_card"
             android:orientation="vertical"
-            android:padding="16dp"
+            android:padding="18dp"
             android:visibility="gone">
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
+                android:letterSpacing="0.03"
                 android:text="Cipta Dunia Baharu"
-                android:textColor="#FFFFE082"
+                android:textColor="#FFF8FAFC"
                 android:textSize="17sp"
                 android:textStyle="bold" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="8dp"
+                android:layout_marginBottom="10dp"
+                android:background="#26FFFFFF" />
 
             <EditText
                 android:id="@+id/etWorldName"
                 android:layout_width="match_parent"
-                android:layout_height="38dp"
-                android:layout_marginBottom="8dp"
-                android:background="@drawable/bg_hotbar_slot"
+                android:layout_height="40dp"
+                android:layout_marginBottom="10dp"
+                android:background="@drawable/bg_input_field"
                 android:hint="Nama Dunia (contoh: Rumah Saya)"
                 android:imeOptions="actionDone"
                 android:inputType="textCapWords"
                 android:maxLength="24"
-                android:paddingStart="10dp"
-                android:paddingEnd="10dp"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
                 android:singleLine="true"
-                android:textColor="#FFFFFFFF"
-                android:textColorHint="#99DDE6F0"
+                android:textColor="#FFF8FAFC"
+                android:textColorHint="#8094A3B8"
                 android:textSize="13sp" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Mod Permainan:"
-                android:textColor="#FFDDE6F0"
-                android:textSize="12sp" />
+                android:letterSpacing="0.08"
+                android:text="MOD PERMAINAN"
+                android:textColor="#FF94A3B8"
+                android:textSize="10.5sp"
+                android:textStyle="bold" />
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -584,9 +641,10 @@
                     android:id="@+id/btnModeCreative"
                     android:layout_width="0dp"
                     android:layout_height="40dp"
-                    android:layout_marginEnd="6dp"
+                    android:layout_marginEnd="8dp"
                     android:layout_weight="1"
                     android:background="@drawable/bg_hud_button"
+                    android:stateListAnimator="@null"
                     android:text="Creative (Bebas)"
                     android:textAllCaps="false"
                     android:textColor="#FFFFFFFF"
@@ -599,9 +657,10 @@
                     android:layout_height="40dp"
                     android:layout_weight="1"
                     android:background="@drawable/bg_hud_button_secondary"
+                    android:stateListAnimator="@null"
                     android:text="Survival (Cari)"
                     android:textAllCaps="false"
-                    android:textColor="#FFFFFFFF"
+                    android:textColor="#FFE2E8F0"
                     android:textSize="12sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -609,9 +668,11 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Jenis Peta:"
-                android:textColor="#FFDDE6F0"
-                android:textSize="12sp" />
+                android:letterSpacing="0.08"
+                android:text="JENIS PETA"
+                android:textColor="#FF94A3B8"
+                android:textSize="10.5sp"
+                android:textStyle="bold" />
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -624,9 +685,10 @@
                     android:id="@+id/btnMapHills"
                     android:layout_width="0dp"
                     android:layout_height="40dp"
-                    android:layout_marginEnd="6dp"
+                    android:layout_marginEnd="8dp"
                     android:layout_weight="1"
                     android:background="@drawable/bg_hud_button"
+                    android:stateListAnimator="@null"
                     android:text="Bukit &amp; Pokok"
                     android:textAllCaps="false"
                     android:textColor="#FFFFFFFF"
@@ -639,9 +701,10 @@
                     android:layout_height="40dp"
                     android:layout_weight="1"
                     android:background="@drawable/bg_hud_button_secondary"
+                    android:stateListAnimator="@null"
                     android:text="Tanah Rata"
                     android:textAllCaps="false"
-                    android:textColor="#FFFFFFFF"
+                    android:textColor="#FFE2E8F0"
                     android:textSize="12sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -650,8 +713,13 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="14dp"
+                android:background="@drawable/bg_list_item"
                 android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:orientation="horizontal"
+                android:paddingStart="12dp"
+                android:paddingTop="6dp"
+                android:paddingEnd="8dp"
+                android:paddingBottom="6dp">
 
                 <TextView
                     android:id="@+id/tvNewWorldSeed"
@@ -659,20 +727,22 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:text="Seed: 20260401"
-                    android:textColor="#FFFFFFFF"
+                    android:textColor="#FFE2E8F0"
                     android:textSize="12sp" />
 
                 <Button
                     android:id="@+id/btnRandomSeed"
                     android:layout_width="wrap_content"
-                    android:layout_height="34dp"
+                    android:layout_height="32dp"
                     android:background="@drawable/bg_hud_button_secondary"
                     android:paddingStart="10dp"
                     android:paddingEnd="10dp"
-                    android:text="Seed Rawak"
+                    android:stateListAnimator="@null"
+                    android:text="Rawak"
                     android:textAllCaps="false"
-                    android:textColor="#FFFFE082"
-                    android:textSize="11sp" />
+                    android:textColor="#FFFCD34D"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
             </LinearLayout>
 
             <LinearLayout
@@ -687,10 +757,12 @@
                     android:layout_marginEnd="8dp"
                     android:layout_weight="1"
                     android:background="@drawable/bg_hud_button_secondary"
+                    android:stateListAnimator="@null"
                     android:text="Kembali"
                     android:textAllCaps="false"
-                    android:textColor="#FFFFFFFF"
-                    android:textSize="13sp" />
+                    android:textColor="#FFE2E8F0"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
 
                 <Button
                     android:id="@+id/btnCreateWorldGo"
@@ -698,10 +770,11 @@
                     android:layout_height="42dp"
                     android:layout_weight="1.4"
                     android:background="@drawable/bg_hud_button"
+                    android:stateListAnimator="@null"
                     android:text="MULA DUNIA"
                     android:textAllCaps="false"
                     android:textColor="#FFFFFFFF"
-                    android:textSize="14sp"
+                    android:textSize="13.5sp"
                     android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
@@ -714,36 +787,44 @@
         android:id="@+id/pauseOverlay"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#800B1118"
+        android:background="#8C060A10"
         android:clickable="true"
         android:focusable="true"
         android:visibility="gone">
 
         <LinearLayout
             android:id="@+id/cardPauseMenu"
-            android:layout_width="320dp"
+            android:layout_width="328dp"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
             android:background="@drawable/bg_menu_card"
             android:gravity="center_horizontal"
             android:orientation="vertical"
-            android:padding="18dp">
+            android:padding="20dp">
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="12dp"
+                android:letterSpacing="0.04"
                 android:text="Permainan Dijeda"
-                android:textColor="#FFFFFFFF"
-                android:textSize="19sp"
+                android:textColor="#FFF8FAFC"
+                android:textSize="18sp"
                 android:textStyle="bold" />
+
+            <View
+                android:layout_width="100dp"
+                android:layout_height="2dp"
+                android:layout_marginTop="8dp"
+                android:layout_marginBottom="14dp"
+                android:background="@drawable/bg_accent_line" />
 
             <Button
                 android:id="@+id/btnPauseResume"
                 android:layout_width="match_parent"
-                android:layout_height="42dp"
+                android:layout_height="44dp"
                 android:layout_marginBottom="8dp"
                 android:background="@drawable/bg_hud_button"
+                android:stateListAnimator="@null"
                 android:text="SAMBUNG MAIN"
                 android:textAllCaps="false"
                 android:textColor="#FFFFFFFF"
@@ -756,22 +837,25 @@
                 android:layout_height="38dp"
                 android:layout_marginBottom="8dp"
                 android:background="@drawable/bg_hud_button_secondary"
+                android:stateListAnimator="@null"
                 android:text="Simpan Dunia Sekarang"
                 android:textAllCaps="false"
-                android:textColor="#FFA5D6A7"
-                android:textSize="13sp"
+                android:textColor="#FF6EE7B7"
+                android:textSize="12.5sp"
                 android:textStyle="bold" />
 
             <Button
                 android:id="@+id/btnPauseSwitchMode"
                 android:layout_width="match_parent"
-                android:layout_height="40dp"
+                android:layout_height="38dp"
                 android:layout_marginBottom="8dp"
                 android:background="@drawable/bg_hud_button_secondary"
+                android:stateListAnimator="@null"
                 android:text="Tukar Mod: Creative"
                 android:textAllCaps="false"
-                android:textColor="#FFFFE082"
-                android:textSize="13sp" />
+                android:textColor="#FFFCD34D"
+                android:textSize="12.5sp"
+                android:textStyle="bold" />
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -782,25 +866,27 @@
                 <Button
                     android:id="@+id/btnPauseSettings"
                     android:layout_width="0dp"
-                    android:layout_height="40dp"
-                    android:layout_marginEnd="6dp"
+                    android:layout_height="38dp"
+                    android:layout_marginEnd="8dp"
                     android:layout_weight="1"
                     android:background="@drawable/bg_hud_button_secondary"
+                    android:stateListAnimator="@null"
                     android:text="Tetapan"
                     android:textAllCaps="false"
-                    android:textColor="#FFFFFFFF"
-                    android:textSize="13sp" />
+                    android:textColor="#FFE2E8F0"
+                    android:textSize="12.5sp" />
 
                 <Button
                     android:id="@+id/btnPauseRespawn"
                     android:layout_width="0dp"
-                    android:layout_height="40dp"
+                    android:layout_height="38dp"
                     android:layout_weight="1"
                     android:background="@drawable/bg_hud_button_secondary"
+                    android:stateListAnimator="@null"
                     android:text="Balik Mula"
                     android:textAllCaps="false"
-                    android:textColor="#FFFFFFFF"
-                    android:textSize="13sp" />
+                    android:textColor="#FFE2E8F0"
+                    android:textSize="12.5sp" />
             </LinearLayout>
 
             <LinearLayout
@@ -811,24 +897,26 @@
                 <Button
                     android:id="@+id/btnPauseUpdate"
                     android:layout_width="0dp"
-                    android:layout_height="40dp"
-                    android:layout_marginEnd="6dp"
+                    android:layout_height="38dp"
+                    android:layout_marginEnd="8dp"
                     android:layout_weight="1"
                     android:background="@drawable/bg_hud_button_secondary"
+                    android:stateListAnimator="@null"
                     android:text="@string/btn_check_update"
                     android:textAllCaps="false"
-                    android:textColor="#FF80DEEA"
+                    android:textColor="#FF38BDF8"
                     android:textSize="12sp" />
 
                 <Button
                     android:id="@+id/btnPauseMainMenu"
                     android:layout_width="0dp"
-                    android:layout_height="40dp"
+                    android:layout_height="38dp"
                     android:layout_weight="1"
                     android:background="@drawable/bg_action_break"
+                    android:stateListAnimator="@null"
                     android:text="Menu Utama"
                     android:textAllCaps="false"
-                    android:textColor="#FFFFFFFF"
+                    android:textColor="#FFFECACA"
                     android:textSize="12sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -837,22 +925,29 @@
         <!-- Kad Tetapan boleh tatal (100% muat skrin tablet 480p-1080p) -->
         <LinearLayout
             android:id="@+id/cardSettings"
-            android:layout_width="360dp"
-            android:layout_height="310dp"
+            android:layout_width="372dp"
+            android:layout_height="324dp"
             android:layout_gravity="center"
             android:background="@drawable/bg_menu_card"
             android:orientation="vertical"
-            android:padding="16dp"
+            android:padding="18dp"
             android:visibility="gone">
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
+                android:letterSpacing="0.03"
                 android:text="Tetapan KraftMini"
-                android:textColor="#FFFFE082"
+                android:textColor="#FFF8FAFC"
                 android:textSize="17sp"
                 android:textStyle="bold" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="8dp"
+                android:layout_marginBottom="10dp"
+                android:background="#26FFFFFF" />
 
             <ScrollView
                 android:layout_width="match_parent"
@@ -864,17 +959,21 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:paddingEnd="4dp">
+                    android:paddingEnd="6dp">
 
                     <Button
                         android:id="@+id/btnSetRenderDist"
                         android:layout_width="match_parent"
                         android:layout_height="38dp"
                         android:layout_marginBottom="6dp"
-                        android:background="@drawable/bg_hud_button_secondary"
+                        android:background="@drawable/bg_list_item"
+                        android:gravity="center_vertical|start"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="14dp"
+                        android:stateListAnimator="@null"
                         android:text="Jarak Pandangan: 4 Chunk"
                         android:textAllCaps="false"
-                        android:textColor="#FFFFFFFF"
+                        android:textColor="#FFE2E8F0"
                         android:textSize="12sp" />
 
                     <Button
@@ -882,21 +981,30 @@
                         android:layout_width="match_parent"
                         android:layout_height="38dp"
                         android:layout_marginBottom="6dp"
-                        android:background="@drawable/bg_hud_button_secondary"
+                        android:background="@drawable/bg_list_item"
+                        android:gravity="center_vertical|start"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="14dp"
+                        android:stateListAnimator="@null"
                         android:text="Had FPS: 60 (Lancar)"
                         android:textAllCaps="false"
-                        android:textColor="#FFFFE082"
-                        android:textSize="12sp" />
+                        android:textColor="#FFFCD34D"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
 
                     <Button
                         android:id="@+id/btnSetControlSize"
                         android:layout_width="match_parent"
                         android:layout_height="38dp"
                         android:layout_marginBottom="6dp"
-                        android:background="@drawable/bg_hud_button_secondary"
+                        android:background="@drawable/bg_list_item"
+                        android:gravity="center_vertical|start"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="14dp"
+                        android:stateListAnimator="@null"
                         android:text="Saiz Butang: Sederhana"
                         android:textAllCaps="false"
-                        android:textColor="#FFFFFFFF"
+                        android:textColor="#FFE2E8F0"
                         android:textSize="12sp" />
 
                     <Button
@@ -904,10 +1012,14 @@
                         android:layout_width="match_parent"
                         android:layout_height="38dp"
                         android:layout_marginBottom="6dp"
-                        android:background="@drawable/bg_hud_button_secondary"
+                        android:background="@drawable/bg_list_item"
+                        android:gravity="center_vertical|start"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="14dp"
+                        android:stateListAnimator="@null"
                         android:text="Sensitiviti Kamera: Sederhana"
                         android:textAllCaps="false"
-                        android:textColor="#FFFFFFFF"
+                        android:textColor="#FFE2E8F0"
                         android:textSize="12sp" />
 
                     <Button
@@ -915,10 +1027,14 @@
                         android:layout_width="match_parent"
                         android:layout_height="38dp"
                         android:layout_marginBottom="6dp"
-                        android:background="@drawable/bg_hud_button_secondary"
+                        android:background="@drawable/bg_list_item"
+                        android:gravity="center_vertical|start"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="14dp"
+                        android:stateListAnimator="@null"
                         android:text="Kitaran Masa: Auto"
                         android:textAllCaps="false"
-                        android:textColor="#FFFFFFFF"
+                        android:textColor="#FFE2E8F0"
                         android:textSize="12sp" />
 
                     <Button
@@ -926,10 +1042,14 @@
                         android:layout_width="match_parent"
                         android:layout_height="38dp"
                         android:layout_marginBottom="6dp"
-                        android:background="@drawable/bg_hud_button_secondary"
+                        android:background="@drawable/bg_list_item"
+                        android:gravity="center_vertical|start"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="14dp"
+                        android:stateListAnimator="@null"
                         android:text="Mod Aman (Tiada Zombi): Hidup"
                         android:textAllCaps="false"
-                        android:textColor="#FFA5D6A7"
+                        android:textColor="#FF6EE7B7"
                         android:textSize="12sp"
                         android:textStyle="bold" />
 
@@ -938,10 +1058,14 @@
                         android:layout_width="match_parent"
                         android:layout_height="38dp"
                         android:layout_marginBottom="6dp"
-                        android:background="@drawable/bg_hud_button_secondary"
+                        android:background="@drawable/bg_list_item"
+                        android:gravity="center_vertical|start"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="14dp"
+                        android:stateListAnimator="@null"
                         android:text="Bunyi Kesan (SFX): Hidup"
                         android:textAllCaps="false"
-                        android:textColor="#FF80DEEA"
+                        android:textColor="#FF38BDF8"
                         android:textSize="12sp" />
 
                     <Button
@@ -949,10 +1073,14 @@
                         android:layout_width="match_parent"
                         android:layout_height="38dp"
                         android:layout_marginBottom="4dp"
-                        android:background="@drawable/bg_hud_button_secondary"
+                        android:background="@drawable/bg_list_item"
+                        android:gravity="center_vertical|start"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="14dp"
+                        android:stateListAnimator="@null"
                         android:text="Paparan Info FPS: Hidup"
                         android:textAllCaps="false"
-                        android:textColor="#FFFFFFFF"
+                        android:textColor="#FFE2E8F0"
                         android:textSize="12sp" />
                 </LinearLayout>
             </ScrollView>
@@ -961,12 +1089,13 @@
                 android:id="@+id/btnSettingsClose"
                 android:layout_width="match_parent"
                 android:layout_height="40dp"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="10dp"
                 android:background="@drawable/bg_hud_button"
+                android:stateListAnimator="@null"
                 android:text="SIAP"
                 android:textAllCaps="false"
                 android:textColor="#FFFFFFFF"
-                android:textSize="14sp"
+                android:textSize="13.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
     </FrameLayout>
@@ -976,13 +1105,13 @@
     <!-- =================================================================== -->
     <LinearLayout
         android:id="@+id/updateStatusCard"
-        android:layout_width="280dp"
+        android:layout_width="292dp"
         android:layout_height="wrap_content"
         android:layout_gravity="top|end"
         android:layout_margin="12dp"
         android:background="@drawable/bg_menu_card"
         android:orientation="vertical"
-        android:padding="12dp"
+        android:padding="14dp"
         android:visibility="gone">
 
         <TextView
@@ -990,23 +1119,24 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="Menyemak..."
-            android:textColor="#FFFFFFFF"
+            android:textColor="#FFF8FAFC"
             android:textSize="12sp" />
 
         <ProgressBar
             android:id="@+id/progressUpdate"
             style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent"
-            android:layout_height="12dp"
-            android:layout_marginTop="6dp"
+            android:layout_height="8dp"
+            android:layout_marginTop="8dp"
             android:max="100"
             android:progress="0"
+            android:progressDrawable="@drawable/bg_progress_modern"
             android:visibility="gone" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="10dp"
             android:gravity="end"
             android:orientation="horizontal">
 
@@ -1017,10 +1147,12 @@
                 android:background="@drawable/bg_hud_button"
                 android:paddingStart="12dp"
                 android:paddingEnd="12dp"
+                android:stateListAnimator="@null"
                 android:text="@string/btn_install_now"
                 android:textAllCaps="false"
                 android:textColor="#FFFFFFFF"
                 android:textSize="12sp"
+                android:textStyle="bold"
                 android:visibility="gone" />
 
             <Button
@@ -1031,9 +1163,10 @@
                 android:background="@drawable/bg_hud_button_secondary"
                 android:paddingStart="12dp"
                 android:paddingEnd="12dp"
+                android:stateListAnimator="@null"
                 android:text="@string/btn_cancel"
                 android:textAllCaps="false"
-                android:textColor="#FFFFFFFF"
+                android:textColor="#FFE2E8F0"
                 android:textSize="12sp"
                 android:visibility="gone" />
         </LinearLayout>

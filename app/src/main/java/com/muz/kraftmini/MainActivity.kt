@@ -648,7 +648,7 @@ class MainActivity : AppCompatActivity() {
         if (worlds.isEmpty()) {
             val emptyTv = TextView(this).apply {
                 text = "Belum ada dunia tersimpan. Tekan '+ Baru' untuk cipta dunia pertama."
-                setTextColor(Color.parseColor("#DDE6F0"))
+                setTextColor(Color.parseColor("#94A3B8"))
                 textSize = 13f
                 setPadding(dp(8), dp(16), dp(8), dp(16))
             }
@@ -657,14 +657,15 @@ class MainActivity : AppCompatActivity() {
         }
 
         for (meta in worlds) {
+            val isActive = (activeWorld?.id == meta.id)
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setBackgroundResource(
-                    if (activeWorld?.id == meta.id) R.drawable.bg_hotbar_slot_selected
-                    else R.drawable.bg_hotbar_slot
+                    if (isActive) R.drawable.bg_list_item_active
+                    else R.drawable.bg_list_item
                 )
-                setPadding(dp(10), dp(8), dp(8), dp(8))
+                setPadding(dp(12), dp(9), dp(10), dp(9))
                 setOnClickListener {
                     loadWorldIntoNative(meta, enterPlayImmediately = true)
                 }
@@ -674,9 +675,9 @@ class MainActivity : AppCompatActivity() {
                 orientation = LinearLayout.VERTICAL
             }
             val tvName = TextView(this).apply {
-                text = meta.name
-                setTextColor(Color.WHITE)
-                textSize = 14f
+                text = if (isActive) "● ${meta.name}" else meta.name
+                setTextColor(if (isActive) Color.parseColor("#6EE7B7") else Color.parseColor("#F8FAFC"))
+                textSize = 13.5f
                 setTypeface(null, Typeface.BOLD)
             }
             val modeStr = if (meta.creativeMode) "Creative" else "Survival"
@@ -685,21 +686,24 @@ class MainActivity : AppCompatActivity() {
             val dateStr = WorldStorageManager.formatLastPlayed(meta.lastPlayedMs)
             val tvSub = TextView(this).apply {
                 text = "$modeStr • $mapStr • $chunkCount binaan • $dateStr"
-                setTextColor(Color.parseColor("#CFD8DC"))
-                textSize = 11f
+                setTextColor(Color.parseColor("#94A3B8"))
+                textSize = 10.5f
             }
             infoCol.addView(tvName)
             infoCol.addView(tvSub)
-            row.addView(infoCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(infoCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(8)
+            })
 
             val btnPlayRow = Button(this).apply {
                 text = "Main"
                 isAllCaps = false
+                stateListAnimator = null
                 setTextColor(Color.WHITE)
                 textSize = 12f
                 setTypeface(null, Typeface.BOLD)
                 setBackgroundResource(R.drawable.bg_hud_button)
-                setPadding(dp(10), 0, dp(10), 0)
+                setPadding(dp(12), 0, dp(12), 0)
                 setOnClickListener {
                     loadWorldIntoNative(meta, enterPlayImmediately = true)
                 }
@@ -709,8 +713,9 @@ class MainActivity : AppCompatActivity() {
             })
 
             val btnDel = Button(this).apply {
-                text = "X"
-                setTextColor(Color.WHITE)
+                text = "✕"
+                stateListAnimator = null
+                setTextColor(Color.parseColor("#FECACA"))
                 textSize = 12f
                 setTypeface(null, Typeface.BOLD)
                 setBackgroundResource(R.drawable.bg_action_break)
@@ -848,8 +853,8 @@ class MainActivity : AppCompatActivity() {
         hotbarSlots.clear()
 
         val density = resources.displayMetrics.density
-        val slotPx = (32f * density).toInt()
-        val padPx = (3f * density).toInt()
+        val slotPx = (34f * density).toInt()
+        val padPx = (3.5f * density).toInt()
         val marginPx = (2f * density).toInt()
 
         for (i in 0 until InventoryManager.HOTBAR_SIZE) {

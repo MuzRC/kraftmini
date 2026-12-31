@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -47,10 +48,10 @@ class InventoryDialog(
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundResource(R.drawable.bg_menu_card)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setPadding(dp(16), dp(14), dp(16), dp(14))
         }
 
-        // Bar atas: Tab BEG, Tab CRAFTING & Butang TUTUP
+        // Bar atas: Tab BEG, Tab CRAFTING & Butang TUTUP gaya Gelap Moden
         val header = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -60,8 +61,10 @@ class InventoryDialog(
             text = if (inventory.isCreative) "Semua Blok" else "Beg & Hotbar"
             isAllCaps = false
             setTextColor(Color.WHITE)
-            textSize = 13f
+            textSize = 12.5f
             setTypeface(null, Typeface.BOLD)
+            stateListAnimator = null
+            setPadding(dp(14), 0, dp(14), 0)
             setOnClickListener {
                 activeTab = 0
                 refreshContent()
@@ -71,8 +74,10 @@ class InventoryDialog(
             text = "Crafting"
             isAllCaps = false
             setTextColor(Color.WHITE)
-            textSize = 13f
+            textSize = 12.5f
             setTypeface(null, Typeface.BOLD)
+            stateListAnimator = null
+            setPadding(dp(14), 0, dp(14), 0)
             setOnClickListener {
                 activeTab = 1
                 refreshContent()
@@ -82,44 +87,56 @@ class InventoryDialog(
             layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
         }
         val btnClose = Button(context).apply {
-            text = "Tutup"
+            text = "✕"
             isAllCaps = false
-            setTextColor(Color.WHITE)
-            textSize = 12f
+            setTextColor(Color.parseColor("#FECACA"))
+            textSize = 14f
             setTypeface(null, Typeface.BOLD)
+            stateListAnimator = null
             setBackgroundResource(R.drawable.bg_action_break)
-            setPadding(dp(12), 0, dp(12), 0)
+            setPadding(0, 0, 0, 0)
             setOnClickListener { d.dismiss() }
         }
 
-        header.addView(btnTabBag, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)).apply {
-            marginEnd = dp(6)
+        header.addView(btnTabBag, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)).apply {
+            marginEnd = dp(8)
         })
-        header.addView(btnTabCraft, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)))
+        header.addView(btnTabCraft, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)))
         header.addView(spacer)
-        header.addView(btnClose, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)))
+        header.addView(btnClose, LinearLayout.LayoutParams(dp(36), dp(36)))
         root.addView(header)
 
+        // Garis pemisah nipis
+        val divider = View(context).apply {
+            setBackgroundColor(Color.parseColor("#26FFFFFF"))
+        }
+        root.addView(divider, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1).coerceAtLeast(1)).apply {
+            topMargin = dp(10)
+            bottomMargin = dp(6)
+        })
+
         tvSubtitle = TextView(context).apply {
-            setTextColor(Color.parseColor("#FFE082"))
-            textSize = 11f
-            setPadding(0, dp(6), 0, dp(6))
+            setTextColor(Color.parseColor("#94A3B8"))
+            textSize = 11.5f
+            setPadding(0, dp(2), 0, dp(8))
         }
         root.addView(tvSubtitle)
 
         val scroll = ScrollView(context).apply {
             isVerticalScrollBarEnabled = true
+            isScrollbarFadingEnabled = false
         }
         contentHolder = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
+            setPadding(0, 0, dp(4), 0)
         }
         scroll.addView(contentHolder)
         root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         d.setContentView(root)
         val dm = context.resources.displayMetrics
-        val dialogW = (dm.widthPixels * 0.86f).toInt().coerceAtMost(dp(640))
-        val dialogH = (dm.heightPixels * 0.84f).toInt().coerceAtMost(dp(420))
+        val dialogW = (dm.widthPixels * 0.88f).toInt().coerceAtMost(dp(660))
+        val dialogH = (dm.heightPixels * 0.86f).toInt().coerceAtMost(dp(430))
         d.window?.setLayout(dialogW, dialogH)
 
         dialog = d
@@ -134,10 +151,16 @@ class InventoryDialog(
 
     private fun refreshContent() {
         btnTabBag.setBackgroundResource(
-            if (activeTab == 0) R.drawable.bg_hud_button else R.drawable.bg_hud_button_secondary
+            if (activeTab == 0) R.drawable.bg_tab_active else R.drawable.bg_tab_inactive
+        )
+        btnTabBag.setTextColor(
+            if (activeTab == 0) Color.WHITE else Color.parseColor("#CBD5E1")
         )
         btnTabCraft.setBackgroundResource(
-            if (activeTab == 1) R.drawable.bg_hud_button else R.drawable.bg_hud_button_secondary
+            if (activeTab == 1) R.drawable.bg_tab_active else R.drawable.bg_tab_inactive
+        )
+        btnTabCraft.setTextColor(
+            if (activeTab == 1) Color.WHITE else Color.parseColor("#CBD5E1")
         )
 
         contentHolder.removeAllViews()
@@ -153,16 +176,18 @@ class InventoryDialog(
         fun dp(v: Int): Int = (v * density).toInt()
 
         if (inventory.isCreative) {
-            tvSubtitle.text = "Mod Creative: Ketuk mana-mana blok untuk masukkan ke slot aktif (#${inventory.selectedHotbarIndex + 1})."
+            tvSubtitle.text = "Mod Creative • Ketuk blok untuk masukkan ke slot aktif (#${inventory.selectedHotbarIndex + 1})."
             val grid = GridLayout(context).apply {
                 columnCount = 5
             }
+            val currentBlockId = inventory.selectedBlockId()
             for (meta in BlockCatalog.allPlaceable) {
+                val isCurrent = (meta.blockId == currentBlockId)
                 val cell = LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER_HORIZONTAL
-                    setBackgroundResource(R.drawable.bg_hotbar_slot)
-                    setPadding(dp(6), dp(6), dp(6), dp(6))
+                    setBackgroundResource(if (isCurrent) R.drawable.bg_hotbar_slot_selected else R.drawable.bg_list_item)
+                    setPadding(dp(6), dp(8), dp(6), dp(7))
                     setOnClickListener {
                         inventory.equipCreativeBlock(meta.blockId)
                         onInventoryChanged()
@@ -176,14 +201,15 @@ class InventoryDialog(
                 }
                 val tv = TextView(context).apply {
                     text = meta.name
-                    setTextColor(Color.WHITE)
+                    setTextColor(if (isCurrent) Color.parseColor("#FDE68A") else Color.parseColor("#E2E8F0"))
                     textSize = 10f
                     gravity = Gravity.CENTER
                     maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
                 }
-                cell.addView(iv, LinearLayout.LayoutParams(dp(36), dp(36)))
-                cell.addView(tv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    topMargin = dp(3)
+                cell.addView(iv, LinearLayout.LayoutParams(dp(34), dp(34)))
+                cell.addView(tv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = dp(4)
                 })
                 val lp = GridLayout.LayoutParams().apply {
                     width = 0
@@ -194,59 +220,89 @@ class InventoryDialog(
             }
             contentHolder.addView(grid)
         } else {
-            tvSubtitle.text = "Mod Survival: Ketuk slot untuk tukar dengan slot aktif (#${inventory.selectedHotbarIndex + 1})."
-            val grid = GridLayout(context).apply {
-                columnCount = 9
-            }
-            for (i in 0 until InventoryManager.TOTAL_SLOTS) {
-                val stack = inventory.slots[i]
-                val cell = FrameLayout(context).apply {
-                    setBackgroundResource(
-                        if (i == inventory.selectedHotbarIndex) R.drawable.bg_hotbar_slot_selected
-                        else R.drawable.bg_hotbar_slot
-                    )
-                    setPadding(dp(4), dp(4), dp(4), dp(4))
-                    setOnClickListener {
-                        if (i < InventoryManager.HOTBAR_SIZE) {
-                            inventory.selectHotbar(i)
-                        } else {
-                            inventory.swapWithActiveHotbar(i)
-                        }
-                        onInventoryChanged()
-                        refreshContent()
-                    }
-                }
-                if (!stack.isEmpty()) {
-                    val meta = BlockCatalog.get(stack.blockId)
-                    val iv = ImageView(context).apply {
-                        scaleType = ImageView.ScaleType.FIT_CENTER
-                        meta?.let { tileBitmaps[it.tileIndex]?.let { bmp -> setImageBitmap(bmp) } }
-                    }
-                    cell.addView(iv, FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER))
+            tvSubtitle.text = "Mod Survival • Ketuk slot untuk pilih atau tukar dengan slot aktif (#${inventory.selectedHotbarIndex + 1})."
 
-                    val badge = TextView(context).apply {
-                        text = stack.count.toString()
-                        setTextColor(Color.WHITE)
-                        textSize = 10f
-                        setTypeface(null, Typeface.BOLD)
-                        setShadowLayer(2f, 1f, 1f, Color.BLACK)
-                    }
-                    cell.addView(badge, FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        Gravity.BOTTOM or Gravity.END
-                    ))
-                }
-                val lp = GridLayout.LayoutParams().apply {
-                    width = 0
-                    height = dp(48)
-                    columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
-                    setMargins(dp(3), dp(3), dp(3), dp(3))
-                }
-                grid.addView(cell, lp)
-            }
-            contentHolder.addView(grid)
+            // Seksyen 1: Hotbar Aktif (Slot 0..8)
+            contentHolder.addView(makeSectionLabel("HOTBAR AKTIF (SLOT 1 - 9)", dp))
+            contentHolder.addView(buildSurvivalSlotGrid(0, InventoryManager.HOTBAR_SIZE, dp))
+
+            // Seksyen 2: Beg Simpanan (Slot 9..26)
+            val bagLabel = makeSectionLabel("BEG SIMPANAN (SLOT 10 - 27)", dp)
+            contentHolder.addView(bagLabel, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(10)
+                bottomMargin = dp(4)
+            })
+            contentHolder.addView(buildSurvivalSlotGrid(InventoryManager.HOTBAR_SIZE, InventoryManager.TOTAL_SLOTS, dp))
         }
+    }
+
+    private fun makeSectionLabel(title: String, dp: (Int) -> Int): TextView {
+        return TextView(context).apply {
+            text = title
+            setTextColor(Color.parseColor("#6EE7B7"))
+            textSize = 10.5f
+            letterSpacing = 0.08f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(dp(2), 0, 0, dp(4))
+        }
+    }
+
+    private fun buildSurvivalSlotGrid(startIndex: Int, endExclusive: Int, dp: (Int) -> Int): GridLayout {
+        val grid = GridLayout(context).apply {
+            columnCount = 9
+        }
+        for (i in startIndex until endExclusive) {
+            val stack = inventory.slots[i]
+            val isSelected = (i == inventory.selectedHotbarIndex)
+            val cell = FrameLayout(context).apply {
+                setBackgroundResource(
+                    if (isSelected) R.drawable.bg_hotbar_slot_selected
+                    else R.drawable.bg_hotbar_slot
+                )
+                setPadding(dp(4), dp(4), dp(4), dp(4))
+                setOnClickListener {
+                    if (i < InventoryManager.HOTBAR_SIZE) {
+                        inventory.selectHotbar(i)
+                    } else {
+                        inventory.swapWithActiveHotbar(i)
+                    }
+                    onInventoryChanged()
+                    refreshContent()
+                }
+            }
+            if (!stack.isEmpty()) {
+                val meta = BlockCatalog.get(stack.blockId)
+                val iv = ImageView(context).apply {
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    meta?.let { tileBitmaps[it.tileIndex]?.let { bmp -> setImageBitmap(bmp) } }
+                }
+                cell.addView(iv, FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER))
+
+                val badge = TextView(context).apply {
+                    text = stack.count.toString()
+                    setTextColor(Color.WHITE)
+                    textSize = 10f
+                    setTypeface(null, Typeface.BOLD)
+                    setShadowLayer(2.5f, 1f, 1f, Color.BLACK)
+                }
+                cell.addView(badge, FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.BOTTOM or Gravity.END
+                ))
+            }
+            val lp = GridLayout.LayoutParams().apply {
+                width = 0
+                height = dp(48)
+                columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                setMargins(dp(3), dp(3), dp(3), dp(3))
+            }
+            grid.addView(cell, lp)
+        }
+        return grid
     }
 
     private fun buildCraftingView() {
@@ -255,9 +311,9 @@ class InventoryDialog(
 
         val hasTable = inventory.hasCraftingTableUnlocked()
         tvSubtitle.text = if (inventory.isCreative) {
-            "Buku Resipi (Creative): Semua resipi terbuka."
+            "Buku Resipi (Creative) • Semua resipi terbuka."
         } else if (hasTable) {
-            "Meja Kerja aktif: Semua 14 resipi boleh dibuat!"
+            "Meja Kerja aktif • Semua ${inventory.recipes.size} resipi boleh dibuat!"
         } else {
             "Buat Meja Kerja dahulu (4 Papan Kayu) untuk buka resipi tambahan."
         }
@@ -269,15 +325,24 @@ class InventoryDialog(
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setBackgroundResource(R.drawable.bg_hotbar_slot)
-                setPadding(dp(8), dp(6), dp(8), dp(6))
+                setBackgroundResource(if (canMake) R.drawable.bg_list_item_active else R.drawable.bg_list_item)
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                alpha = if (canMake) 1.0f else 0.78f
             }
 
+            val iconBox = FrameLayout(context).apply {
+                setBackgroundResource(R.drawable.bg_hotbar_slot)
+                setPadding(dp(4), dp(4), dp(4), dp(4))
+            }
             val ivOut = ImageView(context).apply {
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 outMeta?.let { tileBitmaps[it.tileIndex]?.let { bmp -> setImageBitmap(bmp) } }
             }
-            row.addView(ivOut, LinearLayout.LayoutParams(dp(36), dp(36)).apply {
+            iconBox.addView(ivOut, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            ))
+            row.addView(iconBox, LinearLayout.LayoutParams(dp(40), dp(40)).apply {
                 marginEnd = dp(10)
             })
 
@@ -285,9 +350,9 @@ class InventoryDialog(
                 orientation = LinearLayout.VERTICAL
             }
             val tvTitle = TextView(context).apply {
-                val tag = if (recipe.needsTable) " [Meja Kerja]" else ""
+                val tag = if (recipe.needsTable) "  •  Meja Kerja" else ""
                 text = "${recipe.name} x${recipe.outputCount}$tag"
-                setTextColor(Color.WHITE)
+                setTextColor(if (canMake) Color.parseColor("#F8FAFC") else Color.parseColor("#CBD5E1"))
                 textSize = 13f
                 setTypeface(null, Typeface.BOLD)
             }
@@ -298,23 +363,26 @@ class InventoryDialog(
             }
             val tvIng = TextView(context).apply {
                 text = ingSummary
-                setTextColor(if (canMake) Color.parseColor("#A5D6A7") else Color.parseColor("#FFAB91"))
+                setTextColor(if (canMake) Color.parseColor("#6EE7B7") else Color.parseColor("#FCA5A5"))
                 textSize = 11f
             }
             infoCol.addView(tvTitle)
             infoCol.addView(tvIng)
-            row.addView(infoCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(infoCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(8)
+            })
 
             val btnCraft = Button(context).apply {
                 text = if (canMake) "BUAT" else "KURANG"
                 isAllCaps = false
                 isEnabled = canMake
-                alpha = if (canMake) 1.0f else 0.45f
-                setTextColor(Color.WHITE)
+                alpha = if (canMake) 1.0f else 0.55f
+                stateListAnimator = null
+                setTextColor(if (canMake) Color.WHITE else Color.parseColor("#94A3B8"))
                 textSize = 12f
                 setTypeface(null, Typeface.BOLD)
                 setBackgroundResource(if (canMake) R.drawable.bg_hud_button else R.drawable.bg_hud_button_secondary)
-                setPadding(dp(12), 0, dp(12), 0)
+                setPadding(dp(14), 0, dp(14), 0)
                 setOnClickListener {
                     if (inventory.craft(recipe)) {
                         onInventoryChanged()
@@ -327,7 +395,7 @@ class InventoryDialog(
                     }
                 }
             }
-            row.addView(btnCraft, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)))
+            row.addView(btnCraft, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)))
 
             contentHolder.addView(row, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,

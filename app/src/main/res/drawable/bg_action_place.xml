@@ -1,17 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_pressed="true">
-        <shape>
-            <solid android:color="#D9388E3C" />
-            <stroke android:width="2dp" android:color="#FFFFFFFF" />
-            <corners android:radius="10dp" />
+        <shape android:shape="rectangle">
+            <solid android:color="#D9059669" />
+            <stroke
+                android:width="1.5dp"
+                android:color="#FFFFFFFF" />
+            <corners android:radius="14dp" />
         </shape>
     </item>
     <item>
-        <shape>
-            <solid android:color="#A62E7D32" />
-            <stroke android:width="1.5dp" android:color="#BBFFFFFF" />
-            <corners android:radius="10dp" />
+        <shape android:shape="rectangle">
+            <solid android:color="#7A065F46" />
+            <stroke
+                android:width="1.2dp"
+                android:color="#886EE7B7" />
+            <corners android:radius="14dp" />
         </shape>
     </item>
 </selector>
