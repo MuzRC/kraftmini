@@ -34,6 +34,10 @@ struct ChunkNeighbors {
     const Chunk* negX = nullptr;
     const Chunk* posZ = nullptr;
     const Chunk* negZ = nullptr;
+    const Chunk* posXPosZ = nullptr;
+    const Chunk* posXNegZ = nullptr;
+    const Chunk* negXPosZ = nullptr;
+    const Chunk* negXNegZ = nullptr;
 };
 
 struct ChunkMeshData {

@@ -24,7 +24,7 @@ inline int fastFloor(float v) {
 }
 
 inline int chunkCoord(int w) {
-    return (w >= 0) ? (w >> 4) : ((w - 15) >> 4);
+    return World::floorDiv16(w);
 }
 } // namespace
 
@@ -76,9 +76,61 @@ void PlayerController::setFlying(bool flying) {
 }
 
 bool PlayerController::isChunkReadyAt(const World& world, float x, float z) const {
-    const int cx = chunkCoord(fastFloor(x));
-    const int cz = chunkCoord(fastFloor(z));
-    return world.findChunk(cx, cz) != nullptr;
+    const int minCx = chunkCoord(fastFloor(x - kHalfWidth));
+    const int maxCx = chunkCoord(fastFloor(x + kHalfWidth));
+    const int minCz = chunkCoord(fastFloor(z - kHalfWidth));
+    const int maxCz = chunkCoord(fastFloor(z + kHalfWidth));
+    for (int cz = minCz; cz <= maxCz; ++cz) {
+        for (int cx = minCx; cx <= maxCx; ++cx) {
+            if (world.findChunk(cx, cz) == nullptr) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+bool PlayerController::isAabbSolidOverlap(const World& world, float x, float y, float z) const {
+    constexpr float kInset = 0.02f;
+    const int minX = fastFloor(x - kHalfWidth + kInset);
+    const int maxX = fastFloor(x + kHalfWidth - kInset);
+    const int minY = fastFloor(y + kInset);
+    const int maxY = fastFloor(y + kHeight - kInset);
+    const int minZ = fastFloor(z - kHalfWidth + kInset);
+    const int maxZ = fastFloor(z + kHalfWidth - kInset);
+
+    for (int by = minY; by <= maxY; ++by) {
+        for (int bz = minZ; bz <= maxZ; ++bz) {
+            for (int bx = minX; bx <= maxX; ++bx) {
+                if (BlockRegistry::isSolid(world.getBlockWorld(bx, by, bz))) {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+bool PlayerController::ensureNotStuck(const World& world) {
+    if (!isChunkReadyAt(world, posX_, posZ_)) {
+        return false;
+    }
+    if (!isAabbSolidOverlap(world, posX_, posY_, posZ_)) {
+        return false;
+    }
+
+    const int startY = std::max(1, fastFloor(posY_) + 1);
+    for (int y = startY; y <= kChunkSizeY - 3; ++y) {
+        const float candY = static_cast<float>(y) + kEps;
+        if (!isAabbSolidOverlap(world, posX_, candY, posZ_)) {
+            posY_ = candY;
+            velY_ = 0.0f;
+            onGround_ = false;
+            fallPeakY_ = posY_;
+            return true;
+        }
+    }
+    return false;
 }
 
 bool PlayerController::intersectsBlock(int bx, int by, int bz) const {
@@ -155,6 +207,8 @@ PlayerMotionEvents PlayerController::update(
         velY_ = 0.0f;
         return ev;
     }
+
+    ensureNotStuck(world);
 
     const float horizSpeed = inWater_ ? kSwimSpeed : kWalkSpeed;
     velX_ = moveX * horizSpeed;
@@ -249,18 +303,22 @@ bool PlayerController::resolveAxisX(const World& world, float dx) {
     const int maxZ = fastFloor(posZ_ + kHalfWidth - kEps);
 
     bool collided = false;
+    float bestX = posX_;
     for (int y = minY; y <= maxY; ++y) {
         for (int z = minZ; z <= maxZ; ++z) {
             for (int x = minX; x <= maxX; ++x) {
                 if (!BlockRegistry::isSolid(world.getBlockWorld(x, y, z))) continue;
                 if (dx > 0.0f) {
-                    posX_ = static_cast<float>(x) - kHalfWidth - kEps;
+                    bestX = std::min(bestX, static_cast<float>(x) - kHalfWidth - kEps);
                 } else {
-                    posX_ = static_cast<float>(x + 1) + kHalfWidth + kEps;
+                    bestX = std::max(bestX, static_cast<float>(x + 1) + kHalfWidth + kEps);
                 }
                 collided = true;
             }
         }
+    }
+    if (collided) {
+        posX_ = bestX;
     }
     return collided;
 }
@@ -277,18 +335,22 @@ bool PlayerController::resolveAxisZ(const World& world, float dz) {
     const int maxZ = fastFloor(posZ_ + kHalfWidth);
 
     bool collided = false;
+    float bestZ = posZ_;
     for (int y = minY; y <= maxY; ++y) {
         for (int z = minZ; z <= maxZ; ++z) {
             for (int x = minX; x <= maxX; ++x) {
                 if (!BlockRegistry::isSolid(world.getBlockWorld(x, y, z))) continue;
                 if (dz > 0.0f) {
-                    posZ_ = static_cast<float>(z) - kHalfWidth - kEps;
+                    bestZ = std::min(bestZ, static_cast<float>(z) - kHalfWidth - kEps);
                 } else {
-                    posZ_ = static_cast<float>(z + 1) + kHalfWidth + kEps;
+                    bestZ = std::max(bestZ, static_cast<float>(z + 1) + kHalfWidth + kEps);
                 }
                 collided = true;
             }
         }
+    }
+    if (collided) {
+        posZ_ = bestZ;
     }
     return collided;
 }
@@ -318,24 +380,28 @@ bool PlayerController::resolveAxisY(const World& world, float dy, bool& hitFloor
     const int minX = fastFloor(posX_ - kHalfWidth + kEps);
     const int maxX = fastFloor(posX_ + kHalfWidth - kEps);
     const int minY = fastFloor(posY_);
-    const int maxY = fastFloor(posY_ + kHeight);
+    const int maxY = fastFloor(posY_ + kHeight - kEps);
     const int minZ = fastFloor(posZ_ - kHalfWidth + kEps);
     const int maxZ = fastFloor(posZ_ + kHalfWidth - kEps);
 
     bool collided = false;
+    float bestY = posY_;
     for (int y = minY; y <= maxY; ++y) {
         for (int z = minZ; z <= maxZ; ++z) {
             for (int x = minX; x <= maxX; ++x) {
                 if (!BlockRegistry::isSolid(world.getBlockWorld(x, y, z))) continue;
                 if (dy > 0.0f) {
-                    posY_ = static_cast<float>(y) - kHeight - kEps;
+                    bestY = std::min(bestY, static_cast<float>(y) - kHeight - kEps);
                 } else {
-                    posY_ = static_cast<float>(y + 1) + kEps;
+                    bestY = std::max(bestY, static_cast<float>(y + 1) + kEps);
                     hitFloor = true;
                 }
                 collided = true;
             }
         }
+    }
+    if (collided) {
+        posY_ = bestY;
     }
     return collided;
 }

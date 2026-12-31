@@ -11,7 +11,7 @@ namespace km {
 namespace {
 inline int floorDiv16(float v) {
     const int iv = static_cast<int>(std::floor(v));
-    return (iv >= 0) ? (iv >> 4) : ((iv - 15) >> 4);
+    return World::floorDiv16(iv);
 }
 } // namespace
 
@@ -107,6 +107,9 @@ void Engine::applyLoadWorldOnGlThread(const WorldLoadRequest& req) {
     if (req.hasSavedPose) {
         player_.setFlying(allowFly);
         player_.setPosition(req.playerX, req.playerY, req.playerZ);
+        if (!allowFly) {
+            player_.ensureNotStuck(*world_);
+        }
         camera_.setPosition(
             player_.eyeX(), player_.eyeY(), player_.eyeZ(),
             req.playerYaw, req.playerPitch
@@ -342,13 +345,17 @@ bool Engine::handleBlockBreak(const RaycastHit& hit) {
     }
     // Nyalakan fius TNT apabila blok TNT dipukul/dipecahkan!
     if (hit.blockId == BLK_TNT) {
-        world_->setBlockWorld(hit.bx, hit.by, hit.bz, BLK_AIR);
+        if (!world_->setBlockWorld(hit.bx, hit.by, hit.bz, BLK_AIR)) {
+            return false;
+        }
         mobManager_.igniteTnt(hit.bx, hit.by, hit.bz);
         pushSoundEvent(SFX_FUSE);
         return true;
     }
     const uint8_t dropId = BlockRegistry::survivalDrop(hit.blockId);
-    world_->setBlockWorld(hit.bx, hit.by, hit.bz, BLK_AIR);
+    if (!world_->setBlockWorld(hit.bx, hit.by, hit.bz, BLK_AIR)) {
+        return false;
+    }
     pushSoundEvent(SFX_BREAK);
     if (dropId > BLK_AIR && dropId < BLK_COUNT) {
         pushBlockEvent(static_cast<int>(dropId));
@@ -376,7 +383,9 @@ bool Engine::handleBlockPlace(const RaycastHit& hit, uint8_t blockId) {
         return false;
     }
 
-    world_->setBlockWorld(tx, ty, tz, blockId);
+    if (!world_->setBlockWorld(tx, ty, tz, blockId)) {
+        return false;
+    }
     pushSoundEvent(SFX_PLACE);
     pushBlockEvent(-static_cast<int>(blockId));
     return true;

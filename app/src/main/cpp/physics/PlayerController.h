@@ -21,6 +21,7 @@ public:
 
     void resetToSpawn(const World& world);
     void setPosition(float x, float y, float z);
+    bool ensureNotStuck(const World& world);
     void setFlying(bool flying);
     bool isFlying() const { return flying_; }
     bool isOnGround() const { return onGround_; }
@@ -49,6 +50,7 @@ private:
     bool resolveAxisZ(const World& world, float dz);
     bool resolveAxisY(const World& world, float dy, bool& hitFloor);
     bool isChunkReadyAt(const World& world, float x, float z) const;
+    bool isAabbSolidOverlap(const World& world, float x, float y, float z) const;
 
     float posX_ = 2.5f;
     float posY_ = 33.0f;

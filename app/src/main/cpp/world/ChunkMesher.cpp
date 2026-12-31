@@ -23,29 +23,41 @@ inline const Chunk* resolveChunk(
     int x, int z,
     int& outLx, int& outLz
 ) {
+    int dx = 0;
+    int dz = 0;
     if (x < 0) {
+        dx = -1;
         outLx = x + kChunkSizeX;
-        outLz = z;
-        return (outLz >= 0 && outLz < kChunkSizeZ) ? nb.negX : nullptr;
-    }
-    if (x >= kChunkSizeX) {
+    } else if (x >= kChunkSizeX) {
+        dx = 1;
         outLx = x - kChunkSizeX;
-        outLz = z;
-        return (outLz >= 0 && outLz < kChunkSizeZ) ? nb.posX : nullptr;
+    } else {
+        outLx = x;
     }
+
     if (z < 0) {
-        outLx = x;
+        dz = -1;
         outLz = z + kChunkSizeZ;
-        return (outLx >= 0 && outLx < kChunkSizeX) ? nb.negZ : nullptr;
-    }
-    if (z >= kChunkSizeZ) {
-        outLx = x;
+    } else if (z >= kChunkSizeZ) {
+        dz = 1;
         outLz = z - kChunkSizeZ;
-        return (outLx >= 0 && outLx < kChunkSizeX) ? nb.posZ : nullptr;
+    } else {
+        outLz = z;
     }
-    outLx = x;
-    outLz = z;
-    return &chunk;
+
+    if (outLx < 0 || outLx >= kChunkSizeX || outLz < 0 || outLz >= kChunkSizeZ) {
+        return nullptr;
+    }
+
+    if (dx == 0 && dz == 0) return &chunk;
+    if (dx == 1 && dz == 0) return nb.posX;
+    if (dx == -1 && dz == 0) return nb.negX;
+    if (dx == 0 && dz == 1) return nb.posZ;
+    if (dx == 0 && dz == -1) return nb.negZ;
+    if (dx == 1 && dz == 1) return nb.posXPosZ;
+    if (dx == 1 && dz == -1) return nb.posXNegZ;
+    if (dx == -1 && dz == 1) return nb.negXPosZ;
+    return nb.negXNegZ;
 }
 
 inline uint8_t sampleBlock(
@@ -61,7 +73,7 @@ inline uint8_t sampleBlock(
     return c ? c->getBlock(lx, y, lz) : static_cast<uint8_t>(BLK_AIR);
 }
 
-inline void sampleLight(
+inline bool sampleLight(
     const Chunk& chunk,
     const ChunkNeighbors& nb,
     int x, int y, int z,
@@ -71,22 +83,23 @@ inline void sampleLight(
     if (y >= kChunkSizeY) {
         outSky = 15;
         outBlk = 0;
-        return;
+        return true;
     }
     if (y < 0) {
         outSky = 0;
         outBlk = 0;
-        return;
+        return true;
     }
     int lx = 0, lz = 0;
     const Chunk* c = resolveChunk(chunk, nb, x, z, lx, lz);
     if (!c) {
-        outSky = 15;
+        outSky = 0;
         outBlk = 0;
-        return;
+        return false;
     }
     outSky = static_cast<int>(c->getSkyLight(lx, y, lz));
     outBlk = static_cast<int>(c->getBlockLight(lx, y, lz));
+    return true;
 }
 
 inline bool isOccludingForAo(
@@ -215,9 +228,12 @@ void pushLitQuad(
 
     static constexpr float kAoCurve[4] = {0.48f, 0.68f, 0.85f, 1.00f};
 
-    int centerSky = 15;
+    int centerSky = (ny > 26) ? 15 : 0;
     int centerBlk = 0;
-    sampleLight(chunk, nb, nx, ny, nz, centerSky, centerBlk);
+    if (!sampleLight(chunk, nb, nx, ny, nz, centerSky, centerBlk)) {
+        centerSky = (ny > 26) ? 15 : 0;
+        centerBlk = 0;
+    }
     if (selfEmission > centerBlk) {
         centerBlk = static_cast<int>(selfEmission);
     }
@@ -263,18 +279,21 @@ void pushLitQuad(
 
         if (!occ1) {
             int ls = 0, lb = 0;
-            sampleLight(chunk, nb, p1x, p1y, p1z, ls, lb);
-            skySum += ls; blkSum += lb; ++weight;
+            if (sampleLight(chunk, nb, p1x, p1y, p1z, ls, lb)) {
+                skySum += ls; blkSum += lb; ++weight;
+            }
         }
         if (!occ2) {
             int ls = 0, lb = 0;
-            sampleLight(chunk, nb, p2x, p2y, p2z, ls, lb);
-            skySum += ls; blkSum += lb; ++weight;
+            if (sampleLight(chunk, nb, p2x, p2y, p2z, ls, lb)) {
+                skySum += ls; blkSum += lb; ++weight;
+            }
         }
         if (!(occ1 && occ2) && !occC) {
             int ls = 0, lb = 0;
-            sampleLight(chunk, nb, cx, cy, cz, ls, lb);
-            skySum += ls; blkSum += lb; ++weight;
+            if (sampleLight(chunk, nb, cx, cy, cz, ls, lb)) {
+                skySum += ls; blkSum += lb; ++weight;
+            }
         }
 
         const int avgSky = (skySum + (weight / 2)) / weight;

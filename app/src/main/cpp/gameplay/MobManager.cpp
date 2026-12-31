@@ -17,7 +17,7 @@ inline int fastFloor(float v) {
 }
 
 inline int chunkCoord(int w) {
-    return (w >= 0) ? (w >> 4) : ((w - 15) >> 4);
+    return World::floorDiv16(w);
 }
 
 bool isAreaFree(const World& world, float x, float y, float z, float hw, float h) {
@@ -418,8 +418,10 @@ void MobManager::updateSingleMob(
     const int my = std::clamp(fastFloor(mob.y + 0.6f), 0, kChunkSizeY - 1);
     const int mz = fastFloor(mob.z);
     if (const Chunk* ch = world.findChunk(chunkCoord(mx), chunkCoord(mz))) {
-        const float skyL = static_cast<float>(ch->getSkyLight(mx & 15, my, mz & 15)) / 15.0f;
-        const float blkL = static_cast<float>(ch->getBlockLight(mx & 15, my, mz & 15)) / 15.0f;
+        const int mlx = World::floorMod16(mx);
+        const int mlz = World::floorMod16(mz);
+        const float skyL = static_cast<float>(ch->getSkyLight(mlx, my, mlz)) / 15.0f;
+        const float blkL = static_cast<float>(ch->getBlockLight(mlx, my, mlz)) / 15.0f;
         const float dayScale = std::clamp((sunHeight + 0.25f) * 1.6f, 0.22f, 1.0f);
         mob.lightLevel = std::clamp(std::max(skyL * dayScale, blkL), 0.16f, 1.0f);
     }

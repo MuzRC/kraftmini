@@ -70,8 +70,11 @@ public:
     Chunk* findChunk(int cx, int cz);
     const Chunk* findChunk(int cx, int cz) const;
 
+    static int floorDiv16(int v);
+    static int floorMod16(int v);
+
     uint8_t getBlockWorld(int wx, int wy, int wz) const;
-    void setBlockWorld(int wx, int wy, int wz, uint8_t blockId);
+    bool setBlockWorld(int wx, int wy, int wz, uint8_t blockId);
     int surfaceHeightAt(int wx, int wz) const { return generator_.surfaceHeightAt(wx, wz); }
 
     int activeChunkCount() const { return static_cast<int>(chunks_.size()); }
@@ -79,8 +82,6 @@ public:
     int pendingGenCount() const { return pendingGenCount_.load(); }
 
 private:
-    static int floorDiv16(int v);
-    static int floorMod16(int v);
 
     void loadOrGenerateChunk(Chunk& chunk);
     void workerLoop();
@@ -113,6 +114,7 @@ private:
     std::mutex queueMutex_;
     std::condition_variable queueCv_;
     bool stopWorker_ = false;
+    uint64_t workerEpoch_ = 0;
     std::deque<std::pair<int, int>> genQueue_;
     std::unordered_set<int64_t> inFlightKeys_;
     std::deque<std::unique_ptr<Chunk>> readyChunks_;

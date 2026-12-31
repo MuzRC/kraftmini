@@ -42,11 +42,11 @@ constexpr int kDirs[6][3] = {
 constexpr size_t kMaxWorldBfsSteps = 4096;
 
 inline int floorDiv16(int v) {
-    return (v >= 0) ? (v >> 4) : ((v - 15) >> 4);
+    return World::floorDiv16(v);
 }
 
 inline int floorMod16(int v) {
-    return v & 15;
+    return World::floorMod16(v);
 }
 
 inline void touchVoxelChunks(int wx, int wz, std::unordered_set<int64_t>& outKeys) {

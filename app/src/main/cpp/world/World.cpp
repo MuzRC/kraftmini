@@ -10,11 +10,11 @@
 namespace km {
 
 int World::floorDiv16(int v) {
-    return (v >= 0) ? (v >> 4) : ((v - 15) >> 4);
+    return (v >= 0) ? (v / 16) : (((v + 1) / 16) - 1);
 }
 
 int World::floorMod16(int v) {
-    return v & 15;
+    return v - floorDiv16(v) * 16;
 }
 
 World::World(uint32_t seed, bool flatWorld, const std::string& chunksDir)
@@ -96,6 +96,7 @@ void World::primeSpawnArea(int centerCx, int centerCz) {
 void World::workerLoop() {
     while (true) {
         std::pair<int, int> task{};
+        uint64_t taskEpoch = 0;
         {
             std::unique_lock<std::mutex> lock(queueMutex_);
             queueCv_.wait(lock, [this]() {
@@ -106,6 +107,7 @@ void World::workerLoop() {
             }
             task = genQueue_.front();
             genQueue_.pop_front();
+            taskEpoch = workerEpoch_;
             pendingGenCount_.store(static_cast<int>(genQueue_.size()));
         }
 
@@ -114,7 +116,7 @@ void World::workerLoop() {
 
         {
             std::lock_guard<std::mutex> lock(queueMutex_);
-            if (!stopWorker_) {
+            if (!stopWorker_ && taskEpoch == workerEpoch_) {
                 readyChunks_.push_back(std::move(chunk));
             }
         }
@@ -247,6 +249,7 @@ int World::trimMemory(
     // Kosongkan barisan kerja tertunda supaya worker tidak membazir RAM
     {
         std::lock_guard<std::mutex> lock(queueMutex_);
+        ++workerEpoch_;
         genQueue_.clear();
         readyChunks_.clear();
         inFlightKeys_.clear();
@@ -314,6 +317,9 @@ void World::integrateReadyChunks(int centerCx, int centerCz, int maxPerFrame) {
         }
 
         const int64_t key = ready->key();
+        if (chunks_.find(key) != chunks_.end()) {
+            continue;
+        }
         ready->markDirty();
         Chunk* inserted = ready.get();
         chunks_[key] = std::move(ready);
@@ -394,6 +400,10 @@ void World::rebuildImmediateBudget(
         nb.negX = findChunk(chunk.cx() - 1, chunk.cz());
         nb.posZ = findChunk(chunk.cx(), chunk.cz() + 1);
         nb.negZ = findChunk(chunk.cx(), chunk.cz() - 1);
+        nb.posXPosZ = findChunk(chunk.cx() + 1, chunk.cz() + 1);
+        nb.posXNegZ = findChunk(chunk.cx() + 1, chunk.cz() - 1);
+        nb.negXPosZ = findChunk(chunk.cx() - 1, chunk.cz() + 1);
+        nb.negXNegZ = findChunk(chunk.cx() - 1, chunk.cz() - 1);
 
         ChunkMesher::buildMesh(chunk, nb, scratchMesh_);
         chunk.clearDirty();
@@ -424,24 +434,25 @@ uint8_t World::getBlockWorld(int wx, int wy, int wz) const {
     return chunk->getBlock(floorMod16(wx), wy, floorMod16(wz));
 }
 
-void World::setBlockWorld(int wx, int wy, int wz, uint8_t blockId) {
+bool World::setBlockWorld(int wx, int wy, int wz, uint8_t blockId) {
     if (wy < 0 || wy >= kChunkSizeY) {
-        return;
+        return false;
     }
     const int cx = floorDiv16(wx);
     const int cz = floorDiv16(wz);
     Chunk* chunk = findChunk(cx, cz);
     if (!chunk) {
-        return;
+        return false;
     }
     const int lx = floorMod16(wx);
     const int lz = floorMod16(wz);
     const uint8_t oldBlockId = chunk->getBlock(lx, wy, lz);
     if (oldBlockId == blockId) {
-        return;
+        return false;
     }
     chunk->setBlock(lx, wy, lz, blockId);
     chunk->markModified();
+    chunk->markDirty();
 
     std::unordered_set<int64_t> touched;
     Lighting::updateLightAtBlock(*this, wx, wy, wz, oldBlockId, blockId, touched);
@@ -450,16 +461,18 @@ void World::setBlockWorld(int wx, int wy, int wz, uint8_t blockId) {
         if (it != chunks_.end()) it->second->markDirty();
     }
 
-    if (lx == 0) {
-        if (Chunk* nb = findChunk(cx - 1, cz)) nb->markDirty();
-    } else if (lx == kChunkSizeX - 1) {
-        if (Chunk* nb = findChunk(cx + 1, cz)) nb->markDirty();
+    const int edgeDx = (lx == 0) ? -1 : ((lx == kChunkSizeX - 1) ? 1 : 0);
+    const int edgeDz = (lz == 0) ? -1 : ((lz == kChunkSizeZ - 1) ? 1 : 0);
+    if (edgeDx != 0) {
+        if (Chunk* nb = findChunk(cx + edgeDx, cz)) nb->markDirty();
     }
-    if (lz == 0) {
-        if (Chunk* nb = findChunk(cx, cz - 1)) nb->markDirty();
-    } else if (lz == kChunkSizeZ - 1) {
-        if (Chunk* nb = findChunk(cx, cz + 1)) nb->markDirty();
+    if (edgeDz != 0) {
+        if (Chunk* nb = findChunk(cx, cz + edgeDz)) nb->markDirty();
     }
+    if (edgeDx != 0 && edgeDz != 0) {
+        if (Chunk* nb = findChunk(cx + edgeDx, cz + edgeDz)) nb->markDirty();
+    }
+    return true;
 }
 
 void World::markAllChunksDirty() {
