@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "recipes": [
     {
       "id": "oak_planks",
@@ -215,6 +215,317 @@
         },
         {
           "blockId": 9,
+          "count": 2
+        }
+      ]
+    },
+    {
+      "id": "wooden_door",
+      "name": "Pintu Kayu",
+      "outputBlockId": 27,
+      "outputCount": 2,
+      "needsTable": false,
+      "ingredients": [
+        {
+          "blockId": 5,
+          "count": 4
+        }
+      ]
+    },
+    {
+      "id": "wooden_ladder",
+      "name": "Tangga Panjat",
+      "outputBlockId": 29,
+      "outputCount": 4,
+      "needsTable": false,
+      "ingredients": [
+        {
+          "blockId": 5,
+          "count": 3
+        }
+      ]
+    },
+    {
+      "id": "wooden_fence",
+      "name": "Pagar Kayu",
+      "outputBlockId": 31,
+      "outputCount": 4,
+      "needsTable": false,
+      "ingredients": [
+        {
+          "blockId": 5,
+          "count": 3
+        },
+        {
+          "blockId": 6,
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "cozy_bed",
+      "name": "Katil",
+      "outputBlockId": 30,
+      "outputCount": 1,
+      "needsTable": true,
+      "ingredients": [
+        {
+          "blockId": 5,
+          "count": 3
+        },
+        {
+          "blockId": 20,
+          "count": 2
+        },
+        {
+          "blockId": 23,
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "sword_wood",
+      "name": "Pedang Kayu",
+      "outputBlockId": 45,
+      "outputCount": 1,
+      "needsTable": false,
+      "ingredients": [
+        {
+          "blockId": 5,
+          "count": 2
+        },
+        {
+          "blockId": 6,
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "sword_stone",
+      "name": "Pedang Batu",
+      "outputBlockId": 46,
+      "outputCount": 1,
+      "needsTable": true,
+      "ingredients": [
+        {
+          "blockId": 4,
+          "count": 2
+        },
+        {
+          "blockId": 5,
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "sword_diamond",
+      "name": "Pedang Berlian",
+      "outputBlockId": 47,
+      "outputCount": 1,
+      "needsTable": true,
+      "ingredients": [
+        {
+          "blockId": 24,
+          "count": 1
+        },
+        {
+          "blockId": 5,
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "pickaxe_stone",
+      "name": "Beliung Batu",
+      "outputBlockId": 48,
+      "outputCount": 1,
+      "needsTable": true,
+      "ingredients": [
+        {
+          "blockId": 4,
+          "count": 3
+        },
+        {
+          "blockId": 5,
+          "count": 2
+        }
+      ]
+    },
+    {
+      "id": "pickaxe_diamond",
+      "name": "Beliung Berlian",
+      "outputBlockId": 49,
+      "outputCount": 1,
+      "needsTable": true,
+      "ingredients": [
+        {
+          "blockId": 24,
+          "count": 1
+        },
+        {
+          "blockId": 5,
+          "count": 2
+        }
+      ]
+    },
+    {
+      "id": "empty_bucket",
+      "name": "Baldi Kosong",
+      "outputBlockId": 50,
+      "outputCount": 1,
+      "needsTable": true,
+      "ingredients": [
+        {
+          "blockId": 4,
+          "count": 3
+        }
+      ]
+    },
+    {
+      "id": "fresh_apple",
+      "name": "Epal",
+      "outputBlockId": 43,
+      "outputCount": 2,
+      "needsTable": false,
+      "ingredients": [
+        {
+          "blockId": 7,
+          "count": 4
+        }
+      ]
+    },
+    {
+      "id": "hanging_lantern",
+      "name": "Tanglung",
+      "outputBlockId": 35,
+      "outputCount": 2,
+      "needsTable": true,
+      "ingredients": [
+        {
+          "blockId": 15,
+          "count": 2
+        },
+        {
+          "blockId": 4,
+          "count": 2
+        }
+      ]
+    },
+    {
+      "id": "glass_blue",
+      "name": "Kaca Biru",
+      "outputBlockId": 36,
+      "outputCount": 2,
+      "needsTable": true,
+      "ingredients": [
+        {
+          "blockId": 10,
+          "count": 2
+        },
+        {
+          "blockId": 21,
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "glass_red",
+      "name": "Kaca Merah",
+      "outputBlockId": 37,
+      "outputCount": 2,
+      "needsTable": true,
+      "ingredients": [
+        {
+          "blockId": 10,
+          "count": 2
+        },
+        {
+          "blockId": 20,
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "glass_yellow",
+      "name": "Kaca Kuning",
+      "outputBlockId": 38,
+      "outputCount": 2,
+      "needsTable": true,
+      "ingredients": [
+        {
+          "blockId": 10,
+          "count": 2
+        },
+        {
+          "blockId": 22,
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "dark_planks",
+      "name": "Papan Gelap",
+      "outputBlockId": 39,
+      "outputCount": 4,
+      "needsTable": false,
+      "ingredients": [
+        {
+          "blockId": 5,
+          "count": 4
+        },
+        {
+          "blockId": 2,
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "smooth_stone",
+      "name": "Jubin Batu",
+      "outputBlockId": 40,
+      "outputCount": 4,
+      "needsTable": false,
+      "ingredients": [
+        {
+          "blockId": 18,
+          "count": 2
+        },
+        {
+          "blockId": 8,
+          "count": 2
+        }
+      ]
+    },
+    {
+      "id": "wool_green",
+      "name": "Kain Hijau",
+      "outputBlockId": 41,
+      "outputCount": 2,
+      "needsTable": true,
+      "ingredients": [
+        {
+          "blockId": 23,
+          "count": 2
+        },
+        {
+          "blockId": 7,
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "wool_black",
+      "name": "Kain Hitam",
+      "outputBlockId": 42,
+      "outputCount": 2,
+      "needsTable": true,
+      "ingredients": [
+        {
+          "blockId": 23,
+          "count": 2
+        },
+        {
+          "blockId": 4,
           "count": 2
         }
       ]

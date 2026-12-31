@@ -20,6 +20,8 @@ public:
     PlayerController() = default;
 
     void resetToSpawn(const World& world);
+    void setSpawnPoint(float x, float y, float z);
+    void clearSpawnPoint();
     void setPosition(float x, float y, float z);
     bool ensureNotStuck(const World& world);
     void setFlying(bool flying);
@@ -65,6 +67,10 @@ private:
     bool inWater_ = false;
     float fallPeakY_ = 33.0f;
     float stepAccum_ = 0.0f;
+    bool hasCustomSpawn_ = false;
+    float customSpawnX_ = 2.5f;
+    float customSpawnY_ = 33.0f;
+    float customSpawnZ_ = 9.5f;
 };
 
 } // namespace km

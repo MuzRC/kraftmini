@@ -271,6 +271,17 @@ void WorldGen::generateChunk(Chunk& chunk) const {
                 for (int y = surfaceY + 1; y <= kSeaLevel; ++y) {
                     chunk.setBlock(lx, y, lz, BLK_WATER);
                 }
+            } else if (surfaceY > kSeaLevel + 1 && surfaceY < 52 && surfaceY + 1 < kChunkSizeY &&
+                       chunk.getBlock(lx, surfaceY, lz) == BLK_GRASS &&
+                       !(wx >= -5 && wx <= 9 && wz >= -5 && wz <= 9)) {
+                const uint32_t fh = hash2D(wx, wz, 1501u);
+                if ((fh % 19u) == 0u) {
+                    chunk.setBlock(lx, surfaceY + 1, lz, BLK_TALL_GRASS);
+                } else if ((fh % 67u) == 0u) {
+                    chunk.setBlock(lx, surfaceY + 1, lz, BLK_FLOWER_RED);
+                } else if ((fh % 71u) == 0u) {
+                    chunk.setBlock(lx, surfaceY + 1, lz, BLK_FLOWER_YELLOW);
+                }
             }
         }
     }

@@ -18,7 +18,8 @@ RaycastHit Raycast::cast(
     const World& world,
     float ox, float oy, float oz,
     float dx, float dy, float dz,
-    float maxDist
+    float maxDist,
+    bool hitWater
 ) {
     RaycastHit result{};
 
@@ -68,7 +69,7 @@ RaycastHit Raycast::cast(
     for (int iter = 0; iter < 64 && t <= maxDist; ++iter) {
         if (vy >= 0 && vy < kChunkSizeY) {
             const uint8_t blk = world.getBlockWorld(vx, vy, vz);
-            if (blk != BLK_AIR && blk != BLK_WATER) {
+            if (blk != BLK_AIR && (hitWater || blk != BLK_WATER)) {
                 result.hit = true;
                 result.bx = vx;
                 result.by = vy;

@@ -73,7 +73,7 @@ public:
         float eyeX, float eyeY, float eyeZ,
         float dirX, float dirY, float dirZ,
         float maxDist,
-        bool isCreative,
+        int attackDamage,
         const MobUpdateCallbacks& cb
     );
 

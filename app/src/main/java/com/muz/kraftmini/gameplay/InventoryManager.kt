@@ -144,7 +144,16 @@ class InventoryManager(context: Context) {
                 if (remaining == 0) return true
             }
         }
-        // 2. Isi slot kosong (utamakan Hotbar 0..8 dahulu supaya terus nampak)
+        // 2. Utamakan slot aktif jika kosong (supaya Baldi Kosong <-> Baldi Air kekal di tangan)
+        val activeSlot = slots[selectedHotbarIndex]
+        if (activeSlot.isEmpty()) {
+            val put = minOf(MAX_STACK, remaining)
+            activeSlot.blockId = blockId
+            activeSlot.count = put
+            remaining -= put
+            if (remaining == 0) return true
+        }
+        // 3. Isi slot kosong lain (utamakan Hotbar 0..8 dahulu)
         for (slot in slots) {
             if (slot.isEmpty()) {
                 val put = minOf(MAX_STACK, remaining)

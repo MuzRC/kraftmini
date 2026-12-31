@@ -86,7 +86,7 @@ bool MobManager::tryHitMob(
     float eyeX, float eyeY, float eyeZ,
     float dirX, float dirY, float dirZ,
     float maxDist,
-    bool isCreative,
+    int attackDamage,
     const MobUpdateCallbacks& cb
 ) {
     const float len = std::sqrt(dirX * dirX + dirY * dirY + dirZ * dirZ);
@@ -134,7 +134,7 @@ bool MobManager::tryHitMob(
     if (bestIdx < 0) return false;
 
     MobEntity& m = mobs_[static_cast<size_t>(bestIdx)];
-    m.hp -= isCreative ? 5 : 4;
+    m.hp -= std::max(1, attackDamage);
     m.hurtTimer = 0.28f;
     m.vx = dirX * 5.2f;
     m.vz = dirZ * 5.2f;
@@ -156,8 +156,13 @@ bool MobManager::tryHitMob(
         } else if (m.type == MOB_ZOMBIE && cb.onMobRewardBlock) {
             cb.onMobRewardBlock(BLK_COBBLE);
         }
-        if ((m.type == MOB_COW || m.type == MOB_CHICKEN) && cb.onRestoreHunger) {
-            cb.onRestoreHunger(4);
+        if (m.type == MOB_COW || m.type == MOB_CHICKEN) {
+            if (cb.onMobRewardBlock) {
+                cb.onMobRewardBlock(ITEM_COOKED_MEAT);
+            }
+            if (cb.onRestoreHunger) {
+                cb.onRestoreHunger(2);
+            }
         }
         mobs_.erase(mobs_.begin() + bestIdx);
     }
@@ -375,8 +380,13 @@ void MobManager::updateSingleMob(
     }
 
     if (blockedHoriz && mob.onGround) {
-        // Cuba lompat jika blok di hadapan cuma setinggi 1 blok
-        if (isAreaFree(world, nextX, mob.y + 1.05f, nextZ, mob.halfWidth, mob.height)) {
+        const uint8_t frontBlk = world.getBlockWorld(
+            fastFloor(nextX + (mob.vx > 0.0f ? mob.halfWidth : -mob.halfWidth)),
+            fastFloor(mob.y + 0.35f),
+            fastFloor(nextZ + (mob.vz > 0.0f ? mob.halfWidth : -mob.halfWidth))
+        );
+        if (!BlockRegistry::isFence(frontBlk) &&
+            isAreaFree(world, nextX, mob.y + 1.05f, nextZ, mob.halfWidth, mob.height)) {
             mob.vy = 7.4f;
             mob.onGround = false;
         } else {

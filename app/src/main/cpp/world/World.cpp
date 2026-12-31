@@ -283,6 +283,8 @@ int World::trimMemory(
     scratchMesh_.transVerts.shrink_to_fit();
     scratchMesh_.torches.clear();
     scratchMesh_.torches.shrink_to_fit();
+    scratchMesh_.lanterns.clear();
+    scratchMesh_.lanterns.shrink_to_fit();
     dirtyListScratch_.clear();
     dirtyListScratch_.shrink_to_fit();
     unloadKeysScratch_.clear();

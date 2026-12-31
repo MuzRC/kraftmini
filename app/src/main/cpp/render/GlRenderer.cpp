@@ -238,6 +238,7 @@ bool GlRenderer::init() {
         torchUniOffset_ = glGetUniformLocation(torchProgram_, "uOffset");
         torchUniFlicker_ = glGetUniformLocation(torchProgram_, "uFlicker");
         createTorchVbo();
+        createLanternVbo();
     }
 
     lineProgram_ = linkProgram(kLineVertexShaderSrc, kLineFragmentShaderSrc);
@@ -348,6 +349,10 @@ void GlRenderer::createTorchVbo() {
         glDeleteBuffers(1, &torchVbo_);
         torchVbo_ = 0;
     }
+    if (lanternVbo_ != 0) {
+        glDeleteBuffers(1, &lanternVbo_);
+        lanternVbo_ = 0;
+    }
     std::vector<float> verts;
     verts.reserve(72 * 6);
     // Batang kayu obor (2/16 x 10/16 x 2/16) di tengah blok
@@ -366,6 +371,26 @@ void GlRenderer::createTorchVbo() {
         verts.data(),
         GL_STATIC_DRAW
     );
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+}
+
+void GlRenderer::createLanternVbo() {
+    if (lanternVbo_ != 0) {
+        glDeleteBuffers(1, &lanternVbo_);
+        lanternVbo_ = 0;
+    }
+    std::vector<float> verts;
+    verts.reserve(180 * 6);
+    pushBox(verts, 0.28f, 0.04f, 0.28f, 0.72f, 0.14f, 0.72f, 0.30f, 0.34f, 0.40f, 0.22f, 0.26f, 0.32f);
+    pushBox(verts, 0.28f, 0.56f, 0.28f, 0.72f, 0.66f, 0.72f, 0.34f, 0.38f, 0.44f, 0.24f, 0.28f, 0.34f);
+    pushBox(verts, 0.36f, 0.66f, 0.36f, 0.64f, 0.74f, 0.64f, 0.34f, 0.38f, 0.44f, 0.24f, 0.28f, 0.34f);
+    pushBox(verts, 0.45f, 0.74f, 0.45f, 0.55f, 0.98f, 0.55f, 0.36f, 0.40f, 0.46f, 0.28f, 0.32f, 0.38f);
+    pushBox(verts, 0.32f, 0.14f, 0.32f, 0.68f, 0.56f, 0.68f, 1.00f, 0.94f, 0.65f, 0.98f, 0.74f, 0.22f);
+
+    lanternVertCount_ = static_cast<int>(verts.size() / 6u);
+    glGenBuffers(1, &lanternVbo_);
+    glBindBuffer(GL_ARRAY_BUFFER, lanternVbo_);
+    glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(verts.size() * sizeof(float)), verts.data(), GL_STATIC_DRAW);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
 }
 
@@ -404,6 +429,7 @@ void GlRenderer::uploadChunkMesh(const ChunkMeshData& meshData) {
     entry.cz = meshData.cz;
     entry.maxY = std::max(meshData.maxY, 1);
     entry.torches = meshData.torches;
+    entry.lanterns = meshData.lanterns;
 
     entry.opaqueQuads = static_cast<int>(meshData.opaqueVerts.size() / 4u);
     if (entry.opaqueQuads > 0) {
@@ -582,6 +608,44 @@ void GlRenderer::drawTorches(const float viewProj[16], float elapsedSec) const {
     glBindBuffer(GL_ARRAY_BUFFER, 0);
 }
 
+void GlRenderer::drawLanterns(const float viewProj[16]) const {
+    if (torchProgram_ == 0 || lanternVbo_ == 0 || lanternVertCount_ <= 0) return;
+
+    bool anyLantern = false;
+    for (const ChunkGpuEntry* entry : visibleScratch_) {
+        if (!entry->lanterns.empty()) {
+            anyLantern = true;
+            break;
+        }
+    }
+    if (!anyLantern) return;
+
+    glUseProgram(torchProgram_);
+    glUniformMatrix4fv(torchUniVp_, 1, GL_FALSE, viewProj);
+    glUniform1f(torchUniFlicker_, 1.0f);
+
+    glBindBuffer(GL_ARRAY_BUFFER, lanternVbo_);
+    const GLsizei stride = static_cast<GLsizei>(6 * sizeof(float));
+    glEnableVertexAttribArray(static_cast<GLuint>(torchAttrPos_));
+    glEnableVertexAttribArray(static_cast<GLuint>(torchAttrColor_));
+    glVertexAttribPointer(static_cast<GLuint>(torchAttrPos_), 3, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<const void*>(0));
+    glVertexAttribPointer(static_cast<GLuint>(torchAttrColor_), 3, GL_FLOAT, GL_FALSE, stride, reinterpret_cast<const void*>(3 * sizeof(float)));
+
+    for (const ChunkGpuEntry* entry : visibleScratch_) {
+        if (entry->lanterns.empty()) continue;
+        const float ox = static_cast<float>(entry->cx * kChunkSizeX);
+        const float oz = static_cast<float>(entry->cz * kChunkSizeZ);
+        for (const TorchPos& lp : entry->lanterns) {
+            glUniform3f(torchUniOffset_, ox + static_cast<float>(lp.lx), static_cast<float>(lp.ly), oz + static_cast<float>(lp.lz));
+            glDrawArrays(GL_TRIANGLES, 0, lanternVertCount_);
+        }
+    }
+
+    glDisableVertexAttribArray(static_cast<GLuint>(torchAttrPos_));
+    glDisableVertexAttribArray(static_cast<GLuint>(torchAttrColor_));
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+}
+
 void GlRenderer::drawSelectionBox(
     const float viewProj[16],
     const TargetSelection& sel,
@@ -716,6 +780,84 @@ void GlRenderer::drawHeldItemPass(
     const float L = isEmissive ? 1.0f : std::clamp(player.lightLevel, 0.24f, 1.0f);
 
     itemVerts_.clear();
+
+    auto appendSolidHand = [&](float x0, float x1, float y0, float y1, float z0, float z1,
+                               float r, float g, float b) {
+        float c[8][3];
+        xformHand(x0, y0, z0, c[0][0], c[0][1], c[0][2]);
+        xformHand(x1, y0, z0, c[1][0], c[1][1], c[1][2]);
+        xformHand(x1, y1, z0, c[2][0], c[2][1], c[2][2]);
+        xformHand(x0, y1, z0, c[3][0], c[3][1], c[3][2]);
+        xformHand(x0, y0, z1, c[4][0], c[4][1], c[4][2]);
+        xformHand(x1, y0, z1, c[5][0], c[5][1], c[5][2]);
+        xformHand(x1, y1, z1, c[6][0], c[6][1], c[6][2]);
+        xformHand(x0, y1, z1, c[7][0], c[7][1], c[7][2]);
+        auto q = [&](int i0, int i1, int i2, int i3, float sh) {
+            const float cr = r * sh, cg = g * sh, cb = b * sh;
+            itemVerts_.push_back({c[i0][0], c[i0][1], c[i0][2], cr, cg, cb, 0.0f, 0.0f});
+            itemVerts_.push_back({c[i1][0], c[i1][1], c[i1][2], cr, cg, cb, 0.0f, 0.0f});
+            itemVerts_.push_back({c[i2][0], c[i2][1], c[i2][2], cr, cg, cb, 0.0f, 0.0f});
+            itemVerts_.push_back({c[i0][0], c[i0][1], c[i0][2], cr, cg, cb, 0.0f, 0.0f});
+            itemVerts_.push_back({c[i2][0], c[i2][1], c[i2][2], cr, cg, cb, 0.0f, 0.0f});
+            itemVerts_.push_back({c[i3][0], c[i3][1], c[i3][2], cr, cg, cb, 0.0f, 0.0f});
+        };
+        q(7, 6, 2, 3, 1.00f); q(0, 1, 5, 4, 0.62f);
+        q(4, 5, 6, 7, 0.86f); q(1, 0, 3, 2, 0.84f);
+        q(5, 1, 2, 6, 0.76f); q(0, 4, 7, 3, 0.72f);
+    };
+
+    if (player.heldBlockId == BLK_LANTERN) {
+        appendSolidHand(-0.08f, 0.08f, -0.10f, -0.05f, -0.08f, 0.08f, 0.28f * L, 0.32f * L, 0.38f * L);
+        appendSolidHand(-0.065f, 0.065f, -0.05f, 0.12f, -0.065f, 0.065f, 1.0f, 0.78f, 0.24f);
+        appendSolidHand(-0.08f, 0.08f, 0.12f, 0.17f, -0.08f, 0.08f, 0.28f * L, 0.32f * L, 0.38f * L);
+        flushItemBatch(viewProj, false, false);
+        return;
+    }
+
+    if (BlockRegistry::isSword(player.heldBlockId)) {
+        const bool isDia = (player.heldBlockId == ITEM_SWORD_DIAMOND);
+        const bool isSto = (player.heldBlockId == ITEM_SWORD_STONE);
+        const float br = (isDia ? 0.24f : (isSto ? 0.66f : 0.68f)) * L;
+        const float bg = (isDia ? 0.88f : (isSto ? 0.68f : 0.46f)) * L;
+        const float bb = (isDia ? 0.90f : (isSto ? 0.72f : 0.24f)) * L;
+        appendSolidHand(-0.025f, 0.025f, -0.12f, 0.04f, -0.025f, 0.025f, 0.46f * L, 0.30f * L, 0.14f * L);
+        appendSolidHand(-0.095f, 0.095f,  0.04f, 0.09f, -0.035f, 0.035f, br * 0.75f, bg * 0.75f, bb * 0.75f);
+        appendSolidHand(-0.036f, 0.036f,  0.09f, 0.48f, -0.018f, 0.018f, br, bg, bb);
+        flushItemBatch(viewProj, false, false);
+        return;
+    }
+
+    if (BlockRegistry::isPickaxe(player.heldBlockId)) {
+        const bool isDia = (player.heldBlockId == ITEM_PICKAXE_DIAMOND);
+        const float hr = (isDia ? 0.22f : 0.64f) * L;
+        const float hg = (isDia ? 0.86f : 0.66f) * L;
+        const float hb = (isDia ? 0.90f : 0.70f) * L;
+        appendSolidHand(-0.024f, 0.024f, -0.10f, 0.34f, -0.024f, 0.024f, 0.52f * L, 0.35f * L, 0.17f * L);
+        appendSolidHand(-0.032f, 0.032f,  0.30f, 0.38f, -0.20f,  0.20f,  hr, hg, hb);
+        flushItemBatch(viewProj, false, false);
+        return;
+    }
+
+    if (BlockRegistry::isFood(player.heldBlockId)) {
+        if (player.heldBlockId == ITEM_APPLE) {
+            appendSolidHand(-0.085f, 0.085f, -0.08f, 0.08f, -0.085f, 0.085f, 0.88f * L, 0.16f * L, 0.18f * L);
+            appendSolidHand(-0.02f, 0.02f, 0.08f, 0.14f, -0.02f, 0.02f, 0.26f * L, 0.68f * L, 0.22f * L);
+        } else {
+            appendSolidHand(-0.09f, 0.09f, -0.05f, 0.07f, -0.11f, 0.11f, 0.74f * L, 0.38f * L, 0.18f * L);
+            appendSolidHand(-0.03f, 0.03f, -0.02f, 0.04f, -0.15f, -0.10f, 0.92f * L, 0.90f * L, 0.82f * L);
+        }
+        flushItemBatch(viewProj, false, false);
+        return;
+    }
+
+    if (player.heldBlockId == ITEM_BUCKET_EMPTY || player.heldBlockId == ITEM_BUCKET_WATER) {
+        appendSolidHand(-0.095f, 0.095f, -0.10f, 0.09f, -0.095f, 0.095f, 0.66f * L, 0.70f * L, 0.76f * L);
+        if (player.heldBlockId == ITEM_BUCKET_WATER) {
+            appendSolidHand(-0.075f, 0.075f, 0.075f, 0.10f, -0.075f, 0.075f, 0.16f * L, 0.56f * L, 0.96f * L);
+        }
+        flushItemBatch(viewProj, false, false);
+        return;
+    }
 
     if (player.heldBlockId == BLK_TORCH) {
         const float flicker = 0.90f + 0.14f * std::sin(elapsedSec * 10.0f);
@@ -880,6 +1022,86 @@ void GlRenderer::drawFirstPersonOverlay(
         );
         pushSolidBox(xf, -0.09f, 0.09f, -0.09f, 0.09f, -0.26f, 0.14f, 0.90f * L, 0.73f * L, 0.57f * L);
         pushSolidBox(xf, -0.098f, 0.098f, -0.098f, 0.098f, 0.14f, 0.42f, 0.09f * L, 0.60f * L, 0.47f * L);
+        flushItemBatch(fpProj, false, false);
+        return;
+    }
+
+    if (player.heldBlockId == BLK_LANTERN) {
+        auto xf = makeTransform(
+            0.44f + bobX + swingTx, -0.29f + bobY + swingTy, -0.86f + swingTz,
+            0.08f + swingRx, 0.48f + swingRy, -0.06f + swingRz
+        );
+        pushSolidBox(xf, -0.105f, 0.105f, -0.16f, -0.10f, -0.105f, 0.105f, 0.28f * L, 0.32f * L, 0.38f * L);
+        pushSolidBox(xf, -0.088f, 0.088f, -0.10f,  0.11f, -0.088f, 0.088f, 1.00f, 0.78f, 0.24f);
+        pushSolidBox(xf, -0.105f, 0.105f,  0.11f,  0.17f, -0.105f, 0.105f, 0.30f * L, 0.34f * L, 0.40f * L);
+        pushSolidBox(xf, -0.032f, 0.032f,  0.17f,  0.27f, -0.032f, 0.032f, 0.34f * L, 0.38f * L, 0.44f * L);
+        flushItemBatch(fpProj, false, false);
+        return;
+    }
+
+    if (BlockRegistry::isSword(player.heldBlockId)) {
+        const bool isDia = (player.heldBlockId == ITEM_SWORD_DIAMOND);
+        const bool isSto = (player.heldBlockId == ITEM_SWORD_STONE);
+        const float br = (isDia ? 0.24f : (isSto ? 0.68f : 0.72f)) * L;
+        const float bg = (isDia ? 0.88f : (isSto ? 0.70f : 0.48f)) * L;
+        const float bb = (isDia ? 0.90f : (isSto ? 0.74f : 0.26f)) * L;
+        auto xf = makeTransform(
+            0.44f + bobX + swingTx, -0.30f + bobY + swingTy, -0.86f + swingTz,
+            -0.28f + swingRx, 0.42f + swingRy, -0.20f + swingRz
+        );
+        pushSolidBox(xf, -0.028f, 0.028f, -0.22f, -0.02f, -0.028f, 0.028f, 0.48f * L, 0.31f * L, 0.15f * L);
+        pushSolidBox(xf, -0.115f, 0.115f, -0.02f,  0.035f, -0.040f, 0.040f, br * 0.76f, bg * 0.76f, bb * 0.76f);
+        pushSolidBox(xf, -0.042f, 0.042f,  0.035f, 0.44f, -0.018f, 0.018f, br, bg, bb);
+        pushSolidBox(xf, -0.026f, 0.026f,  0.44f,  0.50f, -0.014f, 0.014f, br * 1.08f, bg * 1.08f, bb * 1.08f);
+        flushItemBatch(fpProj, false, false);
+        return;
+    }
+
+    if (BlockRegistry::isPickaxe(player.heldBlockId)) {
+        const bool isDia = (player.heldBlockId == ITEM_PICKAXE_DIAMOND);
+        const float hr = (isDia ? 0.22f : 0.66f) * L;
+        const float hg = (isDia ? 0.88f : 0.68f) * L;
+        const float hb = (isDia ? 0.90f : 0.72f) * L;
+        auto xf = makeTransform(
+            0.44f + bobX + swingTx, -0.30f + bobY + swingTy, -0.86f + swingTz,
+            -0.22f + swingRx, 0.48f + swingRy, -0.14f + swingRz
+        );
+        pushSolidBox(xf, -0.026f, 0.026f, -0.22f, 0.28f, -0.026f, 0.026f, 0.54f * L, 0.36f * L, 0.18f * L);
+        pushSolidBox(xf, -0.034f, 0.034f,  0.22f, 0.31f, -0.18f,  0.18f,  hr, hg, hb);
+        pushSolidBox(xf, -0.028f, 0.028f,  0.15f, 0.24f, -0.25f, -0.16f,  hr * 0.92f, hg * 0.92f, hb * 0.92f);
+        pushSolidBox(xf, -0.028f, 0.028f,  0.15f, 0.24f,  0.16f,  0.25f,  hr * 0.92f, hg * 0.92f, hb * 0.92f);
+        flushItemBatch(fpProj, false, false);
+        return;
+    }
+
+    if (BlockRegistry::isFood(player.heldBlockId)) {
+        auto xf = makeTransform(
+            0.43f + bobX + swingTx, -0.28f + bobY + swingTy, -0.86f + swingTz,
+            0.22f + swingRx, 0.55f + swingRy, -0.08f + swingRz
+        );
+        if (player.heldBlockId == ITEM_APPLE) {
+            pushSolidBox(xf, -0.115f, 0.115f, -0.11f, 0.11f, -0.115f, 0.115f, 0.88f * L, 0.16f * L, 0.18f * L);
+            pushSolidBox(xf, -0.018f, 0.018f,  0.11f, 0.19f, -0.018f, 0.018f, 0.42f * L, 0.26f * L, 0.12f * L);
+            pushSolidBox(xf,  0.015f, 0.095f,  0.12f, 0.17f, -0.022f, 0.022f, 0.26f * L, 0.72f * L, 0.24f * L);
+        } else {
+            pushSolidBox(xf, -0.13f, 0.13f, -0.065f, 0.075f, -0.145f, 0.145f, 0.74f * L, 0.39f * L, 0.19f * L);
+            pushSolidBox(xf, -0.04f, 0.04f, -0.03f,  0.04f,  -0.19f, -0.13f,  0.94f * L, 0.91f * L, 0.84f * L);
+        }
+        flushItemBatch(fpProj, false, false);
+        return;
+    }
+
+    if (player.heldBlockId == ITEM_BUCKET_EMPTY || player.heldBlockId == ITEM_BUCKET_WATER) {
+        auto xf = makeTransform(
+            0.44f + bobX + swingTx, -0.29f + bobY + swingTy, -0.88f + swingTz,
+            0.28f + swingRx, 0.52f + swingRy, -0.08f + swingRz
+        );
+        pushSolidBox(xf, -0.125f, 0.125f, -0.13f, 0.12f, -0.125f, 0.125f, 0.66f * L, 0.70f * L, 0.76f * L);
+        pushSolidBox(xf, -0.105f, 0.105f,  0.11f, 0.13f, -0.105f, 0.105f,
+            player.heldBlockId == ITEM_BUCKET_WATER ? 0.16f * L : 0.24f * L,
+            player.heldBlockId == ITEM_BUCKET_WATER ? 0.56f * L : 0.27f * L,
+            player.heldBlockId == ITEM_BUCKET_WATER ? 0.96f * L : 0.32f * L
+        );
         flushItemBatch(fpProj, false, false);
         return;
     }
@@ -1076,8 +1298,9 @@ void GlRenderer::render(
     // Pas 3b: Blok / Obor yang dipegang watak pemain dalam mod 3rd Person
     drawHeldItemPass(viewProj, player, elapsedSec);
 
-    // Pas 4: Obor 3D berkelip
+    // Pas 4: Obor 3D berkelip & Tanglung 3D
     drawTorches(viewProj, elapsedSec);
+    drawLanterns(viewProj);
 
     // Pas 5: Kotak garisan luar blok sasaran
     drawSelectionBox(viewProj, selection, env.skyBrightness);
@@ -1128,6 +1351,7 @@ void GlRenderer::shutdown() {
     }
     itemVerts_.clear();
     torchVertCount_ = 0;
+    lanternVertCount_ = 0;
 }
 
 GLuint GlRenderer::compileShader(GLenum type, const char* source) {

@@ -28,12 +28,37 @@ inline int chunkCoord(int w) {
 }
 } // namespace
 
+void PlayerController::setSpawnPoint(float x, float y, float z) {
+    hasCustomSpawn_ = true;
+    customSpawnX_ = x;
+    customSpawnY_ = std::clamp(y, 1.5f, static_cast<float>(kChunkSizeY - 3));
+    customSpawnZ_ = z;
+}
+
+void PlayerController::clearSpawnPoint() {
+    hasCustomSpawn_ = false;
+}
+
 void PlayerController::resetToSpawn(const World& world) {
+    if (hasCustomSpawn_ && isChunkReadyAt(world, customSpawnX_, customSpawnZ_)) {
+        posX_ = customSpawnX_;
+        posY_ = customSpawnY_;
+        posZ_ = customSpawnZ_;
+        velX_ = 0.0f;
+        velY_ = 0.0f;
+        velZ_ = 0.0f;
+        onGround_ = false;
+        inWater_ = false;
+        ensureNotStuck(world);
+        fallPeakY_ = posY_;
+        stepAccum_ = 0.0f;
+        return;
+    }
+
     const int spawnWx = 2;
     const int spawnWz = 9;
     int groundY = world.surfaceHeightAt(spawnWx, spawnWz);
 
-    // Cari blok pepejal tertinggi sebenar pada kolum spawn supaya tidak tersekat
     for (int y = std::min(groundY + 10, kChunkSizeY - 3); y >= 1; --y) {
         if (BlockRegistry::isSolid(world.getBlockWorld(spawnWx, y, spawnWz))) {
             groundY = y;
@@ -179,12 +204,12 @@ PlayerMotionEvents PlayerController::update(
         moveZ *= inv;
     }
 
-    // Semak sama ada pemain berada dalam air
     const int fx = fastFloor(posX_);
     const int fz = fastFloor(posZ_);
     const uint8_t feetBlk = world.getBlockWorld(fx, fastFloor(posY_ + 0.15f), fz);
     const uint8_t waistBlk = world.getBlockWorld(fx, fastFloor(posY_ + 0.95f), fz);
-    inWater_ = (feetBlk == BLK_WATER || waistBlk == BLK_WATER);
+    const bool onLadder = BlockRegistry::isClimbable(feetBlk) || BlockRegistry::isClimbable(waistBlk);
+    inWater_ = !onLadder && (feetBlk == BLK_WATER || waistBlk == BLK_WATER);
 
     if (flying_) {
         velX_ = moveX * kFlySpeed;
@@ -210,11 +235,22 @@ PlayerMotionEvents PlayerController::update(
 
     ensureNotStuck(world);
 
-    const float horizSpeed = inWater_ ? kSwimSpeed : kWalkSpeed;
+    const float horizSpeed = onLadder ? 2.0f : (inWater_ ? kSwimSpeed : kWalkSpeed);
     velX_ = moveX * horizSpeed;
     velZ_ = moveZ * horizSpeed;
 
-    if (inWater_) {
+    if (onLadder) {
+        if (vertical > 0.1f) {
+            velY_ = 4.2f;
+        } else if (forward > 0.35f) {
+            velY_ = 3.8f;
+        } else if (vertical < -0.1f || forward < -0.35f) {
+            velY_ = -3.4f;
+        } else {
+            velY_ = 0.0f;
+        }
+        fallPeakY_ = posY_;
+    } else if (inWater_) {
         if (vertical > 0.1f) {
             velY_ = kSwimUpVel;
         } else if (vertical < -0.1f) {
@@ -269,7 +305,7 @@ PlayerMotionEvents PlayerController::update(
     const float movedZ = posZ_ - startZ;
     ev.movedHorizontalDist = std::sqrt(movedX * movedX + movedZ * movedZ);
 
-    if (inWater_) {
+    if (inWater_ || onLadder) {
         fallPeakY_ = posY_;
     } else if (!onGround_) {
         if (posY_ > fallPeakY_) fallPeakY_ = posY_;

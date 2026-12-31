@@ -89,6 +89,7 @@ void Engine::applyLoadWorldOnGlThread(const WorldLoadRequest& req) {
     mobManager_.clear();
     mobManager_.setPeacefulMode(peacefulMode_.load());
     world_.reset();
+    player_.clearSpawnPoint();
     playerHp_ = 20;
     playerHunger_ = 20;
     damageFlashSec_ = 0.0f;
@@ -290,7 +291,7 @@ void Engine::setSelectedBlock(int blockId) {
         selectedBlockId_.store(0);
         return;
     }
-    if (blockId > BLK_AIR && blockId < BLK_COUNT && blockId != BLK_BEDROCK) {
+    if (blockId > BLK_AIR && blockId < BLK_COUNT && blockId != BLK_BEDROCK && blockId != BLK_DOOR_OPEN) {
         selectedBlockId_.store(blockId);
     }
 }
@@ -378,11 +379,117 @@ bool Engine::handleBlockBreak(const RaycastHit& hit) {
     if (dropId > BLK_AIR && dropId < BLK_COUNT) {
         pushBlockEvent(static_cast<int>(dropId));
     }
+    if (!creativeMode_.load() && hit.blockId == BLK_LEAVES) {
+        const uint32_t appleHash = static_cast<uint32_t>(hit.bx * 73 ^ hit.by * 19 ^ hit.bz * 37);
+        if ((appleHash & 3u) == 0u) {
+            pushBlockEvent(static_cast<int>(ITEM_APPLE));
+        }
+    }
+    if (!creativeMode_.load() && selectedBlockId_.load() == static_cast<int>(ITEM_PICKAXE_DIAMOND)) {
+        if (hit.blockId == BLK_STONE || hit.blockId == BLK_COBBLE ||
+            hit.blockId == BLK_DIAMOND_ORE || hit.blockId == BLK_GOLD) {
+            if (dropId > BLK_AIR && dropId < BLK_COUNT) {
+                pushBlockEvent(static_cast<int>(dropId));
+            }
+        }
+    }
     return true;
 }
 
 bool Engine::handleBlockPlace(const RaycastHit& hit, uint8_t blockId) {
-    if (!hit.hit || blockId == BLK_AIR || blockId >= BLK_COUNT) return false;
+    if (hit.hit) {
+        if (hit.blockId == BLK_DOOR_CLOSED) {
+            if (world_->setBlockWorld(hit.bx, hit.by, hit.bz, BLK_DOOR_OPEN)) {
+                pushSoundEvent(SFX_PLACE);
+                return true;
+            }
+        } else if (hit.blockId == BLK_DOOR_OPEN) {
+            if (!player_.intersectsBlock(hit.bx, hit.by, hit.bz) &&
+                world_->setBlockWorld(hit.bx, hit.by, hit.bz, BLK_DOOR_CLOSED)) {
+                pushSoundEvent(SFX_PLACE);
+                return true;
+            }
+        } else if (hit.blockId == BLK_BED) {
+            player_.setSpawnPoint(
+                static_cast<float>(hit.bx) + 0.5f,
+                static_cast<float>(hit.by) + 1.05f,
+                static_cast<float>(hit.bz) + 0.5f
+            );
+            const float sunH = std::sin(timeOfDay_ * 6.2831853f);
+            if (sunH < 0.25f || timeOfDay_ > 0.42f) {
+                timeOfDay_ = 0.08f;
+                const int tm = timeMode_.load();
+                if (tm == 2 || tm == 3) {
+                    timeMode_.store(0);
+                }
+            }
+            if (!creativeMode_.load()) {
+                playerHp_ = std::min(20, playerHp_ + 4);
+            }
+            pushSoundEvent(SFX_JUMP);
+            return true;
+        }
+    }
+
+    if (BlockRegistry::isFood(blockId)) {
+        if (!creativeMode_.load() && playerHunger_ >= 20 && playerHp_ >= 20) {
+            return false;
+        }
+        playerHunger_ = std::min(20, playerHunger_ + BlockRegistry::foodRestoreHunger(blockId));
+        playerHp_ = std::min(20, playerHp_ + BlockRegistry::foodRestoreHp(blockId));
+        pushSoundEvent(SFX_STEP);
+        if (!creativeMode_.load()) {
+            pushBlockEvent(-static_cast<int>(blockId));
+        }
+        return true;
+    }
+
+    if (blockId == ITEM_BUCKET_EMPTY) {
+        float lookX = 0.0f, lookY = 0.0f, lookZ = -1.0f;
+        camera_.getLookVector(lookX, lookY, lookZ);
+        const RaycastHit wHit = Raycast::cast(
+            *world_, camera_.x(), camera_.y(), camera_.z(),
+            lookX, lookY, lookZ, 5.5f, true
+        );
+        if (wHit.hit && wHit.blockId == BLK_WATER && wHit.by > 0) {
+            if (world_->setBlockWorld(wHit.bx, wHit.by, wHit.bz, BLK_AIR)) {
+                pushSoundEvent(SFX_PLACE);
+                if (!creativeMode_.load()) {
+                    pushBlockEvent(-static_cast<int>(ITEM_BUCKET_EMPTY));
+                    pushBlockEvent(static_cast<int>(ITEM_BUCKET_WATER));
+                }
+                return true;
+            }
+        }
+        return false;
+    }
+
+    if (blockId == ITEM_BUCKET_WATER) {
+        if (!hit.hit || (hit.nx == 0 && hit.ny == 0 && hit.nz == 0)) return false;
+        const int tx = hit.bx + hit.nx;
+        const int ty = hit.by + hit.ny;
+        const int tz = hit.bz + hit.nz;
+        if (ty <= 0 || ty >= kChunkSizeY - 1) return false;
+        const uint8_t existing = world_->getBlockWorld(tx, ty, tz);
+        if (existing != BLK_AIR && existing != BLK_WATER && !BlockRegistry::isCrossPlant(existing)) {
+            return false;
+        }
+        if (world_->setBlockWorld(tx, ty, tz, BLK_WATER)) {
+            pushSoundEvent(SFX_PLACE);
+            if (!creativeMode_.load()) {
+                pushBlockEvent(-static_cast<int>(ITEM_BUCKET_WATER));
+                pushBlockEvent(static_cast<int>(ITEM_BUCKET_EMPTY));
+            }
+            return true;
+        }
+        return false;
+    }
+
+    if (!BlockRegistry::isPlaceableBlock(blockId)) {
+        return false;
+    }
+
+    if (!hit.hit) return false;
     if (hit.nx == 0 && hit.ny == 0 && hit.nz == 0) return false;
 
     const int tx = hit.bx + hit.nx;
@@ -393,7 +500,7 @@ bool Engine::handleBlockPlace(const RaycastHit& hit, uint8_t blockId) {
     }
 
     const uint8_t existing = world_->getBlockWorld(tx, ty, tz);
-    if (existing != BLK_AIR && existing != BLK_WATER) {
+    if (existing != BLK_AIR && existing != BLK_WATER && !BlockRegistry::isCrossPlant(existing)) {
         return false;
     }
 
@@ -580,12 +687,14 @@ void Engine::onDrawFrame() {
                 if (playerHp_ < 20) playerHp_ = std::min(20, playerHp_ + 2);
             };
 
+            const uint8_t heldNow = static_cast<uint8_t>(std::clamp(selectedBlockId_.load(), 0, static_cast<int>(BLK_COUNT - 1)));
+            const int dmg = BlockRegistry::attackDamage(heldNow, creativeMode_.load());
             const float mobMaxDist = hit.hit ? std::min(3.8f, hit.distance) : 3.8f;
             const bool hitMob = mobManager_.tryHitMob(
                 camera_.x(), camera_.y(), camera_.z(),
                 lookX, lookY, lookZ,
                 mobMaxDist,
-                creativeMode_.load(),
+                dmg,
                 hitCb
             );
             if (!hitMob && handleBlockBreak(hit)) {

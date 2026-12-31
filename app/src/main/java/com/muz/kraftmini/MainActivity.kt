@@ -187,7 +187,8 @@ class MainActivity : AppCompatActivity() {
         override fun run() {
             if (breakButtonHeld && inGame) {
                 NativeBridge.nativeBreakTargetBlock()
-                mainHandler.postDelayed(this, 240L)
+                val delayMs = BlockCatalog.breakIntervalMs(inventory.selectedBlockId())
+                mainHandler.postDelayed(this, delayMs)
             }
         }
     }
@@ -946,8 +947,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshHotbarUi() {
-        NativeBridge.nativeSetSelectedBlock(inventory.selectedBlockId())
+        val selId = inventory.selectedBlockId()
+        NativeBridge.nativeSetSelectedBlock(selId)
         tvSelectedBlockName.text = inventory.selectedLabel()
+        btnPlaceBlock.text = BlockCatalog.actionLabelOf(selId)
 
         for (i in 0 until InventoryManager.HOTBAR_SIZE) {
             val holder = hotbarSlots[i]

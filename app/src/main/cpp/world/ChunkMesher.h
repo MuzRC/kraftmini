@@ -48,6 +48,7 @@ struct ChunkMeshData {
     std::vector<ChunkVertex> opaqueVerts; // 4 bucu setiap quad (legap & cutout)
     std::vector<ChunkVertex> transVerts;  // 4 bucu setiap quad (air lutsinar)
     std::vector<TorchPos> torches;        // Kedudukan obor 3D tempatan dalam chunk
+    std::vector<TorchPos> lanterns;       // Kedudukan tanglung 3D tempatan dalam chunk
 };
 
 class ChunkMesher {

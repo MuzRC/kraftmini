@@ -316,6 +316,60 @@ void pushLitQuad(
     }
 }
 
+void pushCrossQuads(
+    std::vector<ChunkVertex>& out,
+    const Chunk& chunk,
+    const ChunkNeighbors& nb,
+    int x, int y, int z,
+    uint8_t tileIdx
+) {
+    constexpr float kGrid = 16.0f;
+    constexpr float kPad = 0.0012f;
+    const int tx = tileIdx & 15;
+    const int ty = tileIdx >> 4;
+    const uint16_t u0 = normU16((static_cast<float>(tx) / kGrid) + kPad);
+    const uint16_t u1 = normU16((static_cast<float>(tx + 1) / kGrid) - kPad);
+    const uint16_t v0 = normU16((static_cast<float>(ty) / kGrid) + kPad);
+    const uint16_t v1 = normU16((static_cast<float>(ty + 1) / kGrid) - kPad);
+
+    const uint8_t bx = static_cast<uint8_t>(x);
+    const uint8_t by = static_cast<uint8_t>(y);
+    const uint8_t bz = static_cast<uint8_t>(z);
+    const uint8_t x1 = static_cast<uint8_t>(x + 1);
+    const uint8_t y1 = static_cast<uint8_t>(y + 1);
+    const uint8_t z1 = static_cast<uint8_t>(z + 1);
+
+    int sky = 15, blk = 0;
+    if (!sampleLight(chunk, nb, x, y, z, sky, blk)) {
+        sky = 15;
+        blk = 0;
+    }
+    const uint8_t sl = lightToByte(sky);
+    const uint8_t bl = lightToByte(blk);
+    const uint8_t shA = 235;
+    const uint8_t shB = 220;
+
+    out.push_back({bx, by, bz, shA, sl, bl, u0, v1, 0});
+    out.push_back({x1, by, z1, shA, sl, bl, u1, v1, 0});
+    out.push_back({x1, y1, z1, shA, sl, bl, u1, v0, 0});
+    out.push_back({bx, y1, bz, shA, sl, bl, u0, v0, 0});
+
+    out.push_back({x1, by, z1, shA, sl, bl, u0, v1, 0});
+    out.push_back({bx, by, bz, shA, sl, bl, u1, v1, 0});
+    out.push_back({bx, y1, bz, shA, sl, bl, u1, v0, 0});
+    out.push_back({x1, y1, z1, shA, sl, bl, u0, v0, 0});
+
+    out.push_back({x1, by, bz, shB, sl, bl, u0, v1, 0});
+    out.push_back({bx, by, z1, shB, sl, bl, u1, v1, 0});
+    out.push_back({bx, y1, z1, shB, sl, bl, u1, v0, 0});
+    out.push_back({x1, y1, bz, shB, sl, bl, u0, v0, 0});
+
+    out.push_back({bx, by, z1, shB, sl, bl, u0, v1, 0});
+    out.push_back({x1, by, bz, shB, sl, bl, u1, v1, 0});
+    out.push_back({x1, y1, bz, shB, sl, bl, u1, v0, 0});
+    out.push_back({bx, y1, z1, shB, sl, bl, u0, v0, 0});
+}
+
 } // namespace
 
 void ChunkMesher::buildMesh(
@@ -330,6 +384,7 @@ void ChunkMesher::buildMesh(
     outMesh.opaqueVerts.clear();
     outMesh.transVerts.clear();
     outMesh.torches.clear();
+    outMesh.lanterns.clear();
 
     const int maxY = std::min(chunk.maxNonAirY(), kChunkSizeY - 1);
     if (maxY < 0) {
@@ -364,7 +419,18 @@ void ChunkMesher::buildMesh(
                             static_cast<uint8_t>(y),
                             static_cast<uint8_t>(z)
                         });
+                    } else if (blk == BLK_LANTERN) {
+                        outMesh.lanterns.push_back({
+                            static_cast<uint8_t>(x),
+                            static_cast<uint8_t>(y),
+                            static_cast<uint8_t>(z)
+                        });
                     }
+                    continue;
+                }
+
+                if (BlockRegistry::isCrossPlant(blk)) {
+                    pushCrossQuads(outMesh.opaqueVerts, chunk, neighbors, x, y, z, def.tileSide);
                     continue;
                 }
 
@@ -379,6 +445,15 @@ void ChunkMesher::buildMesh(
                         continue;
                     }
 
+                    if ((blk == BLK_LADDER || blk == BLK_FENCE) &&
+                        (f == FACE_POS_Y || f == FACE_NEG_Y)) {
+                        continue;
+                    }
+                    if (blk == BLK_DOOR_OPEN &&
+                        (f == FACE_POS_Z || f == FACE_NEG_Z || f == FACE_NEG_Y)) {
+                        continue;
+                    }
+
                     const uint8_t nbBlk = sampleBlock(chunk, neighbors, nx, ny, nz);
                     bool visible = false;
 
@@ -386,8 +461,8 @@ void ChunkMesher::buildMesh(
                         visible = (nbBlk == BLK_AIR) ||
                                   (nbBlk != blk && BlockRegistry::isTransparent(nbBlk));
                     } else if (def.transparent) {
-                        if (blk == BLK_GLASS) {
-                            visible = (nbBlk != BLK_GLASS) && BlockRegistry::isTransparent(nbBlk);
+                        if (blk == BLK_GLASS || blk == BLK_FENCE) {
+                            visible = (nbBlk != blk) && BlockRegistry::isTransparent(nbBlk);
                         } else {
                             visible = BlockRegistry::isTransparent(nbBlk);
                         }

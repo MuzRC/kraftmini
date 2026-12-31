@@ -69,6 +69,7 @@ private:
         GLuint transVbo = 0;
         int transQuads = 0;
         std::vector<TorchPos> torches;
+        std::vector<TorchPos> lanterns;
     };
 
     struct FrustumPlane {
@@ -87,8 +88,10 @@ private:
     void createSharedQuadIbo();
     void createSelectionBoxVbo();
     void createTorchVbo();
+    void createLanternVbo();
     void drawQuadBuffer(GLuint vbo, int quadCount) const;
     void drawTorches(const float viewProj[16], float elapsedSec) const;
+    void drawLanterns(const float viewProj[16]) const;
     void drawSelectionBox(const float viewProj[16], const TargetSelection& sel, float skyBrightness) const;
     void drawHeldItemPass(
         const float viewProj[16],
@@ -130,6 +133,8 @@ private:
     GLuint torchProgram_ = 0;
     GLuint torchVbo_ = 0;
     int torchVertCount_ = 0;
+    GLuint lanternVbo_ = 0;
+    int lanternVertCount_ = 0;
     GLint torchAttrPos_ = -1;
     GLint torchAttrColor_ = -1;
     GLint torchUniVp_ = -1;

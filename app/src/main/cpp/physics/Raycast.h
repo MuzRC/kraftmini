@@ -24,7 +24,8 @@ public:
         const World& world,
         float ox, float oy, float oz,
         float dx, float dy, float dz,
-        float maxDist = 5.5f
+        float maxDist = 5.5f,
+        bool hitWater = false
     );
 };
 
