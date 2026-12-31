@@ -36,15 +36,14 @@ class InventoryDialog(
     private lateinit var tvSubtitle: TextView
     private lateinit var contentHolder: LinearLayout
 
+    private fun dp(v: Int): Int = (v * context.resources.displayMetrics.density).toInt()
+
     fun show() {
         dismiss()
         val d = Dialog(context).apply {
             requestWindowFeature(Window.FEATURE_NO_TITLE)
             window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         }
-        val density = context.resources.displayMetrics.density
-        fun dp(v: Int): Int = (v * density).toInt()
-
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundResource(R.drawable.bg_menu_card)
@@ -172,9 +171,6 @@ class InventoryDialog(
     }
 
     private fun buildBagOrCreativeView() {
-        val density = context.resources.displayMetrics.density
-        fun dp(v: Int): Int = (v * density).toInt()
-
         if (inventory.isCreative) {
             tvSubtitle.text = "Mod Creative • Ketuk blok untuk masukkan ke slot aktif (#${inventory.selectedHotbarIndex + 1})."
             val grid = GridLayout(context).apply {
@@ -223,11 +219,11 @@ class InventoryDialog(
             tvSubtitle.text = "Mod Survival • Ketuk slot untuk pilih atau tukar dengan slot aktif (#${inventory.selectedHotbarIndex + 1})."
 
             // Seksyen 1: Hotbar Aktif (Slot 0..8)
-            contentHolder.addView(makeSectionLabel("HOTBAR AKTIF (SLOT 1 - 9)", dp))
-            contentHolder.addView(buildSurvivalSlotGrid(0, InventoryManager.HOTBAR_SIZE, dp))
+            contentHolder.addView(makeSectionLabel("HOTBAR AKTIF (SLOT 1 - 9)"))
+            contentHolder.addView(buildSurvivalSlotGrid(0, InventoryManager.HOTBAR_SIZE))
 
             // Seksyen 2: Beg Simpanan (Slot 9..26)
-            val bagLabel = makeSectionLabel("BEG SIMPANAN (SLOT 10 - 27)", dp)
+            val bagLabel = makeSectionLabel("BEG SIMPANAN (SLOT 10 - 27)")
             contentHolder.addView(bagLabel, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -235,11 +231,11 @@ class InventoryDialog(
                 topMargin = dp(10)
                 bottomMargin = dp(4)
             })
-            contentHolder.addView(buildSurvivalSlotGrid(InventoryManager.HOTBAR_SIZE, InventoryManager.TOTAL_SLOTS, dp))
+            contentHolder.addView(buildSurvivalSlotGrid(InventoryManager.HOTBAR_SIZE, InventoryManager.TOTAL_SLOTS))
         }
     }
 
-    private fun makeSectionLabel(title: String, dp: (Int) -> Int): TextView {
+    private fun makeSectionLabel(title: String): TextView {
         return TextView(context).apply {
             text = title
             setTextColor(Color.parseColor("#6EE7B7"))
@@ -250,7 +246,7 @@ class InventoryDialog(
         }
     }
 
-    private fun buildSurvivalSlotGrid(startIndex: Int, endExclusive: Int, dp: (Int) -> Int): GridLayout {
+    private fun buildSurvivalSlotGrid(startIndex: Int, endExclusive: Int): GridLayout {
         val grid = GridLayout(context).apply {
             columnCount = 9
         }
@@ -306,9 +302,6 @@ class InventoryDialog(
     }
 
     private fun buildCraftingView() {
-        val density = context.resources.displayMetrics.density
-        fun dp(v: Int): Int = (v * density).toInt()
-
         val hasTable = inventory.hasCraftingTableUnlocked()
         tvSubtitle.text = if (inventory.isCreative) {
             "Buku Resipi (Creative) • Semua resipi terbuka."
